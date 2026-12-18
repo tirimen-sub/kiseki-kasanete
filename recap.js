@@ -592,8 +592,10 @@
     // ---------- 1 枚目: 大学 3 年間の軌跡 ----------
     function makePage1(data) {
         // 下から積む: 数字の箱 3 つ → 総移動距離 → 残りを地図に
-        const BOTTOM = H - 62, GAP = 16, STAT_H = 136, TOTAL_H = 256;
-        const statY = BOTTOM - STAT_H, totalY = statY - GAP - TOTAL_H;
+        // 下段: 左に総移動距離、右に都道府県と外泊を縦に 2 つ。残りを地図に
+        const BOTTOM = H - 62, GAP = 16, STAT_H = 136, STAT_W = 300;
+        const TOTAL_H = STAT_H * 2 + GAP;
+        const totalY = BOTTOM - TOTAL_H;
         const mapRect = { x: 32, y: 334, w: W - 64, h: totalY - GAP - 334 };
         const view = createTiltView(mapRect);
         const s = data.summary;
@@ -601,7 +603,7 @@
         const end = jstParts(data.period.end);
 
         return {
-            label: `${data.year}年の軌跡。空路も含めた総移動距離 ${fmt(s.totalKm)} km、訪れた都道府県 ${s.prefectureCount}、飛行機 ${s.flights} 回、外泊 ${s.awayNights} 泊`,
+            label: `${data.year}年の軌跡。空路も含めた総移動距離 ${fmt(s.totalKm)} km、訪れた都道府県 ${s.prefectureCount}、外泊 ${s.awayNights} 泊`,
             interactiveRect: mapRect,
             view,
             draw(c, t, { forExport = false } = {}) {
@@ -639,7 +641,7 @@
                 }
 
                 // 総移動距離 (空路・海路も含む)
-                const bx = 32, by = totalY, bw = W - 64, bh = TOTAL_H;
+                const bx = 32, by = totalY, bw = W - 64 - STAT_W - GAP, bh = TOTAL_H;
                 drawBox(c, bx, by, bw, bh);
                 drawLabel(c, 'ruler', '総移動距離（空路も含む）', bx + PAD, by + PAD + 24);
                 c.textAlign = 'right';
@@ -648,11 +650,11 @@
                 const earth = `地球 ${fmt(s.totalKm / EARTH_KM, 1)} 周分`;
                 c.fillText(earth, bx + bw - PAD, by + PAD + 24);
                 drawIcon(c, 'globe', bx + bw - PAD - c.measureText(earth).width - 40, by + PAD - 3, 32, COLORS.accent);
-                const w = bigNumber(c, fmt(s.totalKm * easeOut(p)), bx + PAD, by + 146, 96, COLORS.text);
+                const w = bigNumber(c, fmt(s.totalKm * easeOut(p)), bx + PAD, by + 160, 96, COLORS.text);
                 c.fillStyle = COLORS.sub;
                 c.font = font(700, 36, FONT_NUM);
                 c.textAlign = 'left';
-                c.fillText('km', bx + PAD + w + 10, by + 146);
+                c.fillText('km', bx + PAD + w + 10, by + 160);
                 // 陸・空・海の内訳
                 const modes = [
                     { icon: 'train', label: '陸', km: s.landKm, color: '#3b3f4c' },
@@ -667,11 +669,7 @@
                     c.fillStyle = '#ffffff';
                     c.fill();
                     drawIcon(c, mode.icon, cx + 16, cy + 18, 28, mode.color);
-                    c.textAlign = 'left';
                     c.textBaseline = 'middle';
-                    c.fillStyle = COLORS.sub;
-                    c.font = font(700, 24);
-                    c.fillText(mode.label, cx + 54, cy + 33);
                     c.textAlign = 'right';
                     c.fillStyle = COLORS.text;
                     c.font = font(800, 30, FONT_NUM);
@@ -681,11 +679,10 @@
                     c.fillText('km', cx + cellW - 16, cy + 35);
                 });
 
-                // 小さな数字 3 つ
-                const gap = 16, sw = (W - 64 - gap * 2) / 3, sy = statY, sh = STAT_H;
-                drawStatBox(c, 32, sy, sw, sh, 'flag', '都道府県', `${s.prefectureCount}`, `/ ${s.prefectureTotal}`, { valueSize: 68 });
-                drawStatBox(c, 32 + sw + gap, sy, sw, sh, 'plane', '飛行機', `${s.flights}`, '回', { valueSize: 68 });
-                drawStatBox(c, 32 + (sw + gap) * 2, sy, sw, sh, 'moon', '外泊', `${s.awayNights}`, '泊', { valueSize: 68 });
+                // 右側に縦に 2 つ
+                const sx = W - 32 - STAT_W;
+                drawStatBox(c, sx, totalY, STAT_W, STAT_H, 'flag', '都道府県', `${s.prefectureCount}`, `/ ${s.prefectureTotal}`, { valueSize: 68 });
+                drawStatBox(c, sx, totalY + STAT_H + GAP, STAT_W, STAT_H, 'moon', '外泊', `${s.awayNights}`, '泊', { valueSize: 68 });
                 drawFooter(c);
             },
         };

@@ -579,9 +579,24 @@
         if (line) c.fillText(line, x, y + lineCount * lineHeight);
     }
 
+    // wrapText と同じ折り返しで、何行になるかだけを数える
+    const measureCtx = document.createElement('canvas').getContext('2d');
+    function countLines(text, fontSpec, maxWidth, maxLines) {
+        measureCtx.font = fontSpec;
+        let line = '', lines = 1;
+        for (const part of text.split(' ')) {
+            const next = line ? `${line} ${part}` : part;
+            if (measureCtx.measureText(next).width > maxWidth && line) { lines++; line = part; } else line = next;
+        }
+        return Math.min(lines, maxLines);
+    }
+
     // ---------- 1 枚目: 大学 3 年間の軌跡 ----------
     function makePage1(data) {
-        const mapRect = { x: 32, y: 334, w: W - 64, h: 1036 };
+        // 下から積む: 数字の箱 3 つ → 総移動距離 → 残りを地図に
+        const BOTTOM = H - 62, GAP = 16, STAT_H = 150, TOTAL_H = 268;
+        const statY = BOTTOM - STAT_H, totalY = statY - GAP - TOTAL_H;
+        const mapRect = { x: 32, y: 334, w: W - 64, h: totalY - GAP - 334 };
         const view = createTiltView(mapRect);
         const s = data.summary;
         const start = jstParts(data.period.start);
@@ -626,7 +641,7 @@
                 }
 
                 // 総移動距離 (空路・海路も含む)
-                const bx = 32, by = 1386, bw = W - 64, bh = 284;
+                const bx = 32, by = totalY, bw = W - 64, bh = TOTAL_H;
                 drawBox(c, bx, by, bw, bh);
                 drawLabel(c, 'ruler', '総移動距離（空路も含む）', bx + PAD, by + PAD + 24);
                 c.textAlign = 'right';
@@ -635,11 +650,11 @@
                 const earth = `地球 ${fmt(s.totalKm / EARTH_KM, 1)} 周分`;
                 c.fillText(earth, bx + bw - PAD, by + PAD + 24);
                 drawIcon(c, 'globe', bx + bw - PAD - c.measureText(earth).width - 40, by + PAD - 3, 32, COLORS.accent);
-                const w = bigNumber(c, fmt(s.totalKm * easeOut(p)), bx + PAD - 4, by + 170, 120, COLORS.text);
+                const w = bigNumber(c, fmt(s.totalKm * easeOut(p)), bx + PAD - 4, by + 158, 120, COLORS.text);
                 c.fillStyle = COLORS.sub;
                 c.font = font(700, 42, FONT_NUM);
                 c.textAlign = 'left';
-                c.fillText('km', bx + PAD + w + 10, by + 170);
+                c.fillText('km', bx + PAD + w + 10, by + 158);
                 // 陸・空・海の内訳
                 const modes = [
                     { icon: 'train', label: '陸', km: s.landKm, color: '#3b3f4c' },
@@ -649,7 +664,7 @@
                 const cellW = (bw - PAD * 2 - 16 * 2) / 3;
                 modes.forEach((mode, i) => {
                     const cx = bx + PAD + i * (cellW + 16);
-                    const cy = by + 196;
+                    const cy = by + bh - PAD - 64;
                     roundRect(c, cx, cy, cellW, 64, 18);
                     c.fillStyle = '#ffffff';
                     c.fill();
@@ -669,7 +684,7 @@
                 });
 
                 // 小さな数字 3 つ
-                const gap = 16, sw = (W - 64 - gap * 2) / 3, sy = 1686, sh = 172;
+                const gap = 16, sw = (W - 64 - gap * 2) / 3, sy = statY, sh = STAT_H;
                 drawStatBox(c, 32, sy, sw, sh, 'flag', '都道府県', `${s.prefectureCount}`, `/ ${s.prefectureTotal}`, { valueSize: 84 });
                 drawStatBox(c, 32 + sw + gap, sy, sw, sh, 'plane', '飛行機', `${s.flights}`, '回', { valueSize: 84 });
                 drawStatBox(c, 32 + (sw + gap) * 2, sy, sw, sh, 'moon', '外泊', `${s.awayNights}`, '泊', { valueSize: 84 });
@@ -682,7 +697,17 @@
     function makePage2(data) {
         const day = data.bestDay;
         if (!day) return null;
-        const mapRect = { x: 32, y: 556, w: W - 64, h: 690 };
+        // 上から日付の箱、下から「ほかの日」「通った都道府県」を積み、残りを地図に
+        const BOTTOM = H - 62, GAP = 16, HERO_Y = 334, HERO_H = 176;
+        const others = day.ranking.slice(1, 5);
+        const ROW_H = 62;
+        const LIST_H = 84 + others.length * ROW_H;
+        const listY = BOTTOM - LIST_H;
+        const regionText = day.regions.map(shortRegion).join(' › ');
+        const regionLines = countLines(regionText, font(700, 32), W - 64 - PAD * 2, 2);
+        const REG_H = 104 + (regionLines - 1) * 46 + PAD;
+        const regY = listY - GAP - REG_H;
+        const mapRect = { x: 32, y: HERO_Y + HERO_H + GAP, w: W - 64, h: regY - GAP - (HERO_Y + HERO_H + GAP) };
         const routePoints = day.route.flat();
         const dayFlights = day.flights || [];
         // 地図の範囲には飛行機の出発地・到着地も含める
@@ -705,7 +730,7 @@
                 drawHeader(c, `${y}年・1日の移動距離`, 'route', `${y}年でいちばん動いた日`);
 
                 // 日付と距離の箱
-                const hx = 32, hy = 334, hw = W - 64, hh = 206;
+                const hx = 32, hy = HERO_Y, hw = W - 64, hh = HERO_H;
                 drawBox(c, hx, hy, hw, hh);
                 drawLabel(c, 'calendar', `${m}月${d}日（${weekday}）`, hx + PAD, hy + PAD + 34, { color: COLORS.text, size: 38, iconColor: COLORS.text });
                 drawLabel(c, dayFlights.length ? 'plane' : 'train', `${routeLabel}${dayFlights.length ? '（飛行機）' : ''}`, hx + PAD, hy + hh - PAD - 6, { size: 28 });
@@ -782,7 +807,7 @@
                 c.restore();
 
                 // 通った都道府県の箱
-                const ry = 1262, rh = 196;
+                const ry = regY, rh = REG_H;
                 drawBox(c, 32, ry, W - 64, rh);
                 drawLabel(c, 'flag', '通った都道府県', 32 + PAD, ry + PAD + 24);
                 c.textAlign = 'right';
@@ -792,23 +817,23 @@
                 c.textAlign = 'left';
                 c.fillStyle = COLORS.text;
                 c.font = font(700, 32);
-                wrapText(c, day.regions.map(shortRegion).join(' › '), 32 + PAD, ry + 112, W - 64 - PAD * 2, 48, 2);
+                wrapText(c, regionText, 32 + PAD, ry + 104, W - 64 - PAD * 2, 46, 2);
 
                 // ほかの日の箱
-                const ly = 1474, lh = 382;
+                const ly = listY, lh = LIST_H;
                 drawBox(c, 32, ly, W - 64, lh);
                 drawLabel(c, 'trophy', 'ほかの日', 32 + PAD, ly + PAD + 24);
                 c.textAlign = 'right';
                 c.fillStyle = COLORS.sub;
                 c.font = font(700, 26);
                 c.fillText(`1日平均 ${fmt(day.averageKm, 1)} km`, W - 32 - PAD, ly + PAD + 24);
-                day.ranking.slice(1, 5).forEach((r, i) => {
-                    const rowY = ly + 132 + i * 72;
+                others.forEach((r, i) => {
+                    const rowY = ly + 116 + i * ROW_H;
                     const rd = parseYmd(r.date);
                     c.globalAlpha = reducedMotion ? 1 : clamp((t - INTRO_MS * 0.5 - i * 150) / 400, 0, 1);
                     if (i > 0) {
                         c.fillStyle = COLORS.line;
-                        c.fillRect(32 + PAD, rowY - 50, W - 64 - PAD * 2, 2);
+                        c.fillRect(32 + PAD, rowY - 44, W - 64 - PAD * 2, 2);
                     }
                     c.textAlign = 'left';
                     c.fillStyle = COLORS.faint;
@@ -832,9 +857,18 @@
 
     // ---------- 3 枚目: 泊まった場所 ----------
     function makePage3(data) {
-        const mapRect = { x: 32, y: 520, w: W - 64, h: 620 };
-        const project = makeProjection(JAPAN_BOUNDS, { x: 44, y: 530, w: W - 88, h: 560 });
         const stays = data.stays;
+        const BOTTOM = H - 62, GAP = 16, STAT_Y = 334, STAT_H = 150, ROW_H = 54;
+        const rankCount = Math.min(10, (stays.topRegions || []).length);
+        const LIST_H = 84 + rankCount * ROW_H + 8;
+        const listY = BOTTOM - LIST_H;
+        const mapRect = { x: 32, y: STAT_Y + STAT_H + GAP, w: W - 64, h: listY - GAP - (STAT_Y + STAT_H + GAP) };
+        // 地図は旅行で行った県と宿泊地が収まる範囲だけを映す (箱の中の余白を減らす)
+        const extent = [];
+        regions.filter(r => (stays.prefectures || []).includes(r.name))
+            .forEach(r => r.lite.forEach(ring => ring.forEach(pt => extent.push(pt))));
+        stays.cells.filter(cell => !cell.overseas).forEach(cell => extent.push([cell.lon, cell.lat]));
+        const project = makeProjection(extent.length ? boundsAround(extent, mapRect, 0.04) : JAPAN_BOUNDS, mapRect);
         const domestic = stays.cells.filter(cell => !cell.overseas).sort((a, b) => b.nights - a.nights);
         const maxNights = Math.max(...domestic.map(cell => cell.nights), 1);
         const tripPrefs = new Set(stays.prefectures || []);
@@ -855,7 +889,7 @@
                 drawHeader(c, `${data.year}年・住んでいた県（〜4/13 島根、4/14〜 東京）を除く`, 'bed', '旅行先');
 
                 // 数字の箱 2 つ
-                const gap = 16, bw = (W - 64 - gap) / 2, by = 334, bh = 170;
+                const gap = 16, bw = (W - 64 - gap) / 2, by = STAT_Y, bh = STAT_H;
                 drawStatBox(c, 32, by, bw, bh, 'moon', '旅先で泊まった', fmt(Math.round(stays.nights * easeOut(p))), '泊', { valueSize: 84 });
                 drawStatBox(c, 32 + bw + gap, by, bw, bh, 'pin', '旅行で行った都道府県', `${tripPrefs.size}`,
                     overseasVisits.length ? `/ 47 + 海外${overseasVisits.length}` : '/ 47', { valueSize: 84 });
@@ -863,7 +897,7 @@
                 drawBox(c, mapRect.x, mapRect.y, mapRect.w, mapRect.h);
                 c.save();
                 clipToBox(c, mapRect);
-                drawBaseMap(c, project, { inset: true, statusOf });
+                drawBaseMap(c, project, { statusOf });
                 // 大きな点から先に描き、小さな点を上に重ねる (小さな点が隠れないように)
                 const shown = Math.ceil(domestic.length * easeOut(p));
                 for (let i = 0; i < shown; i++) {
@@ -891,7 +925,7 @@
                 c.fillText('点の大きさ = 泊数', lx, mapRect.y + mapRect.h - 32);
 
                 // 行った日数のランキング
-                const ly = mapRect.y + mapRect.h + 16, lh = H - 64 - ly;
+                const ly = listY, lh = LIST_H;
                 drawBox(c, 32, ly, W - 64, lh);
                 drawLabel(c, 'trophy', 'よく泊まった旅行先', 32 + PAD, ly + PAD + 24);
                 c.textAlign = 'right';
@@ -899,9 +933,9 @@
                 c.fillStyle = COLORS.faint;
                 c.font = font(700, 22);
                 c.fillText('泊数', W - 32 - PAD, ly + PAD + 22);
-                const rowH = (lh - 96 - PAD) / top.length;
+                const rowH = ROW_H;
                 top.forEach((v, i) => {
-                    const rowY = ly + 96 + rowH * i + rowH * 0.62;
+                    const rowY = ly + 78 + rowH * i + rowH * 0.62;
                     const appear = reducedMotion ? 1 : clamp((t - INTRO_MS * 0.4 - i * 90) / 500, 0, 1);
                     c.globalAlpha = appear;
                     c.textAlign = 'left';

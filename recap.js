@@ -841,12 +841,14 @@
         const statusOf = name => (tripPrefs.has(name) ? 'visited' : 'none');
         const visits = data.visits || [];
         const overseasVisits = visits.filter(v => v.overseas);
-        const top = visits.slice(0, 10);
+        // 泊数のランキング (同じ泊数は同じ順位)
+        const top = (stays.topRegions || []).slice(0, 10).map(v => ({ name: v.name, days: v.nights }));
+        top.forEach((v, i) => { v.rank = i > 0 && top[i - 1].days === v.days ? top[i - 1].rank : i + 1; });
         const maxDays = Math.max(...top.map(v => v.days), 1);
 
         return {
             label: `旅行先。旅先で ${stays.nights} 泊、行った都道府県は ${tripPrefs.size}。`
-                + `行った日数の多い順に ${top.map(v => `${v.name} ${v.days}日`).join('、')}`,
+                + `泊数の多い順に ${top.map(v => `${v.name} ${v.days}泊`).join('、')}`,
             draw(c, t) {
                 const p = reducedMotion ? 1 : t / INTRO_MS;
                 drawBackground(c);
@@ -891,12 +893,12 @@
                 // 行った日数のランキング
                 const ly = mapRect.y + mapRect.h + 16, lh = H - 64 - ly;
                 drawBox(c, 32, ly, W - 64, lh);
-                drawLabel(c, 'trophy', 'よく行った旅行先', 32 + PAD, ly + PAD + 24);
+                drawLabel(c, 'trophy', 'よく泊まった旅行先', 32 + PAD, ly + PAD + 24);
                 c.textAlign = 'right';
                 c.textBaseline = 'alphabetic';
                 c.fillStyle = COLORS.faint;
                 c.font = font(700, 22);
-                c.fillText('記録のある日数', W - 32 - PAD, ly + PAD + 22);
+                c.fillText('泊数', W - 32 - PAD, ly + PAD + 22);
                 const rowH = (lh - 96 - PAD) / top.length;
                 top.forEach((v, i) => {
                     const rowY = ly + 96 + rowH * i + rowH * 0.62;
@@ -904,9 +906,9 @@
                     c.globalAlpha = appear;
                     c.textAlign = 'left';
                     c.textBaseline = 'alphabetic';
-                    c.fillStyle = i === 0 ? COLORS.text : COLORS.faint;
+                    c.fillStyle = v.rank === 1 ? COLORS.text : COLORS.faint;
                     c.font = font(800, 30, FONT_NUM);
-                    c.fillText(`${i + 1}`, 32 + PAD, rowY);
+                    c.fillText(`${v.rank}`, 32 + PAD, rowY);
                     c.fillStyle = COLORS.text;
                     c.font = font(700, 30);
                     c.fillText(v.name, 112, rowY);
@@ -915,7 +917,7 @@
                     c.fillStyle = '#ffffff';
                     c.fill();
                     roundRect(c, barX, rowY - 20, Math.max(16, barMax * (v.days / maxDays) * easeOut(appear)), 16, 8);
-                    c.fillStyle = i === 0 ? COLORS.text : '#a9a9a5';
+                    c.fillStyle = v.rank === 1 ? COLORS.text : '#a9a9a5';
                     c.fill();
                     c.textAlign = 'right';
                     c.fillStyle = COLORS.text;
@@ -923,7 +925,7 @@
                     c.fillText(fmt(v.days), W - 32 - PAD - 34, rowY);
                     c.fillStyle = COLORS.sub;
                     c.font = font(700, 24);
-                    c.fillText('日', W - 32 - PAD, rowY);
+                    c.fillText('泊', W - 32 - PAD, rowY);
                     c.globalAlpha = 1;
                 });
                 drawFooter(c);

@@ -149,6 +149,13 @@ function findNights(points, from, to) {
         if (i < 0 || i + 1 >= points.length) continue;
         const a = points[i], b = points[i + 1];
         if (haversineDistance(a.lat, a.lon, b.lat, b.lon) >= 3) continue; // 夜通し移動していた
+        // 0 時〜5 時のあいだに 15km 以上動いていたら、夜行バスなどで移動中だったとみなして泊にしない
+        // (数 km の動きは GPS のぶれや深夜・早朝の外出として泊に残す)
+        let moving = false;
+        for (let j = lastAtOrBefore(t - 3 * 3600e3) + 1; j < points.length && times[j] <= t + 2 * 3600e3; j++) {
+            if (haversineDistance(a.lat, a.lon, points[j].lat, points[j].lon) >= 15) { moving = true; break; }
+        }
+        if (moving) continue;
         nights.push({ date: jstDate(day), lat: a.lat, lon: a.lon, time: t });
     }
     return nights;
@@ -489,7 +496,7 @@ function main() {
         // いちばん多く泊まった時期の色で塗る
         era: Object.entries(cell.eras).sort((a, b) => b[1] - a[1])[0][0],
     }));
-    const topRegions = [...nightsByRegion.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
+    const topRegions = [...nightsByRegion.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10)
         .map(([name, count]) => ({ name, nights: count }));
 
     const recap = {

@@ -30,7 +30,8 @@
         accent: '#1a1a1a',
         line: '#e4e4e1',
     };
-    const ERA_DRAW_COLORS = { u1: '#1f7fc4', u2: '#2e9a55', u3: '#7b52d9' };
+    // 軌跡・宿泊地の点はすべてこの 1 色 (時期では塗り分けない)
+    const LINE_COLOR = '#1f6fd1';
     // 都道府県は「行ったことがある (グレー)」か「まだ (白)」の 2 色だけ
     const PREF_STYLES = {
         visited: { label: '行ったことがある', fill: '#cfcfcb' },
@@ -58,7 +59,7 @@
     const easeOut = (t) => 1 - (1 - clamp(t, 0, 1)) ** 3;
     const fmt = (v, digits = 0) => v.toLocaleString('ja-JP', { minimumFractionDigits: digits, maximumFractionDigits: digits });
     const font = (weight, size, family = FONT_JP) => `${weight} ${size}px ${family}`;
-    const eraColor = (data, code) => ERA_DRAW_COLORS[code] || (data.eras.find(e => e.code === code) || {}).color || COLORS.accent;
+    const eraColor = () => LINE_COLOR;
     const shortRegion = (name) => (name === '北海道' ? name : name.replace(/[都府県]$/, ''));
     const DEG = Math.PI / 180;
 
@@ -602,12 +603,12 @@
                 c.save();
                 clipToBox(c, mapRect);
                 c.fillStyle = COLORS.box;
-                c.fillRect(mapRect.x, mapRect.y + mapRect.h - 104, mapRect.w, 104);
+                c.fillRect(mapRect.x, mapRect.y + mapRect.h - 64, mapRect.w, 64);
                 c.restore();
-                drawSwatchRow(c, data.eras.map(era => ({ label: `${era.label} ${fmt(era.km)}km`, color: eraColor(data, era.code) })),
-                    mapRect.y + mapRect.h - 74, { left: mapRect.x + PAD, size: 22, gap: 20 });
-                drawSwatchRow(c, ['visited', 'none'].map(k => ({ label: PREF_STYLES[k].label, color: PREF_STYLES[k].fill })),
-                    mapRect.y + mapRect.h - 32, { left: mapRect.x + PAD, size: 22, gap: 20 });
+                drawSwatchRow(c, [
+                    { label: '軌跡', color: LINE_COLOR },
+                    ...['visited', 'none'].map(k => ({ label: PREF_STYLES[k].label, color: PREF_STYLES[k].fill })),
+                ], mapRect.y + mapRect.h - 32, { left: mapRect.x + PAD, size: 22, gap: 20 });
 
                 // 操作の案内 (保存する画像には入れない)
                 if (!forExport && !view.interacted) {
@@ -839,7 +840,6 @@
                 c.restore();
                 // 凡例は地図の右下 (太平洋側の空いているところ) にまとめる
                 const lx = mapRect.x + mapRect.w - PAD;
-                drawSwatchRow(c, data.eras.map(era => ({ label: era.label, color: eraColor(data, era.code) })), mapRect.y + mapRect.h - 112, { right: lx, size: 22, gap: 18 });
                 drawSwatchRow(c, ['visited', 'none'].map(k => ({ label: PREF_STYLES[k].label, color: PREF_STYLES[k].fill })), mapRect.y + mapRect.h - 72, { right: lx, size: 22, gap: 18 });
                 c.textAlign = 'right';
                 c.textBaseline = 'middle';

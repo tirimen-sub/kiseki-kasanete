@@ -836,6 +836,27 @@
     }
 
     // ---------- 3 枚目: 泊まった場所 ----------
+    // マップピン: 先端が (x, y)、頭の半径が r
+    function drawPin(c, x, y, r, color) {
+        const d = r * 2.4; // 先端から頭の中心まで
+        const cy = y - d;
+        const phi = Math.acos(r / d);
+        c.beginPath();
+        c.moveTo(x, y);
+        c.arc(x, cy, r, Math.PI / 2 + phi, Math.PI / 2 - phi + Math.PI * 2);
+        c.closePath();
+        c.fillStyle = color;
+        c.fill();
+        c.lineJoin = 'round';
+        c.lineWidth = 2.5;
+        c.strokeStyle = '#ffffff';
+        c.stroke();
+        c.beginPath();
+        c.arc(x, cy, r * 0.38, 0, Math.PI * 2);
+        c.fillStyle = '#ffffff';
+        c.fill();
+    }
+
     function makePage3(data) {
         const stays = data.stays;
         const GAP = GAP_, STAT_Y = TOP, STAT_H = 136, ROW_H = 56, RANK_MAX = 5;
@@ -878,26 +899,20 @@
                 c.save();
                 clipToBox(c, mapRect);
                 drawBaseMap(c, project, { statusOf });
-                // 大きな点から先に描き、小さな点を上に重ねる (小さな点が隠れないように)
+                // 宿泊地はマップピン。泊数の多い順に現れ、描くのは北から南の順
+                // (南のピンが手前に来るので、ピンの先が隠れない)
                 const shown = Math.ceil(domestic.length * easeOut(p));
-                for (let i = 0; i < shown; i++) {
-                    const cell = domestic[i];
-                    const [x, y] = project(cell.lon, cell.lat);
-                    const r = 5 + 17 * Math.sqrt(cell.nights / maxNights);
-                    c.beginPath();
-                    c.arc(x, y, r, 0, Math.PI * 2);
-                    c.globalAlpha = 0.85;
-                    c.fillStyle = eraColor(data, cell.era);
-                    c.fill();
-                    c.globalAlpha = 1;
-                    c.lineWidth = 2.5;
-                    c.strokeStyle = '#ffffff';
-                    c.stroke();
-                }
+                domestic.slice(0, shown)
+                    .map(cell => ({ cell, pt: project(cell.lon, cell.lat) }))
+                    .sort((a, b) => a.pt[1] - b.pt[1])
+                    .forEach(({ cell, pt }) => {
+                        const r = 9 + 11 * Math.sqrt(cell.nights / maxNights);
+                        drawPin(c, pt[0], pt[1], r, eraColor(data, cell.era));
+                    });
                 c.restore();
                 // 凡例は 1 枚目と同じく地図の左下、箱の内側の余白に揃える
                 drawSwatchRow(c, [
-                    { label: '宿泊地（点の大きさ = 泊数）', color: LINE_COLOR },
+                    { label: '宿泊地（ピンの大きさ = 泊数）', color: LINE_COLOR },
                     ...['visited', 'none'].map(k => ({ label: PREF_STYLES[k].label, color: PREF_STYLES[k].fill })),
                 ], mapRect.y + mapRect.h - 32, { left: mapRect.x + PAD, size: 24, gap: 20 });
 

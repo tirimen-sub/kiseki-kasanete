@@ -20,25 +20,24 @@
     const MIN_SPAN_KM = 300; // 平面の地図を寄せるときの最小の表示幅
     const EARTH_KM = 40075;
 
+    // 色は白・グレー・黒を基本にし、色を使うのは時期ごとの線と点だけにする
     const COLORS = {
-        bg: '#f4f4f7',
-        box: '#ffffff',
-        text: '#16161d',
-        sub: 'rgba(22, 22, 29, 0.6)',
-        faint: 'rgba(22, 22, 29, 0.38)',
-        accent: '#e8336d',
-        line: '#eef0f4',
+        bg: '#ffffff',
+        box: '#f3f3f1',
+        text: '#1a1a1a',
+        sub: '#6b6b6b',
+        faint: '#9a9a96',
+        accent: '#1a1a1a',
+        line: '#e4e4e1',
     };
-    // 白地でも見分けやすいよう、線や点には時期の色を濃くしたものを使う
-    const ERA_DRAW_COLORS = { u1: '#0a8fd6', u2: '#22a04b', u3: '#8a4dff' };
-    // 都道府県の塗り分け (線が主役なので塗りは淡く)
+    const ERA_DRAW_COLORS = { u1: '#1f7fc4', u2: '#2e9a55', u3: '#7b52d9' };
+    // 都道府県は「行ったことがある (グレー)」か「まだ (白)」の 2 色だけ
     const PREF_STYLES = {
-        stay: { label: '泊まった', fill: '#ffd3df', swatch: '#ffb3c8' },
-        visit: { label: '立ち寄った', fill: '#ffecc2', swatch: '#ffd98a' },
-        pass: { label: '通っただけ', fill: '#e3e6f7', swatch: '#c9cff0' },
-        none: { label: 'まだ', fill: '#eceef2', swatch: '#dfe2e8' },
-        route: { label: '通った', fill: '#dceee2', swatch: '#c3e3cd' },
+        visited: { label: '行ったことがある', fill: '#cfcfcb' },
+        none: { label: 'まだ', fill: '#ffffff' },
     };
+    const PREF_BORDER = '#b9b9b5';
+    const visitedOf = (data) => (name) => (data.prefectures[name] ? 'visited' : 'none');
     const FONT_JP = "'Zen Kaku Gothic New', 'Hiragino Sans', 'Noto Sans JP', sans-serif";
     const FONT_NUM = "'Outfit', 'Zen Kaku Gothic New', 'Hiragino Sans', sans-serif";
     const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
@@ -239,7 +238,7 @@
     function drawBaseMap(c, project, { inset = false, statusOf = () => 'none', highlight = null } = {}) {
         const paths = regionPaths(project, inset);
         const styleOf = (name) => (highlight
-            ? (highlight.has(name) ? PREF_STYLES.route : PREF_STYLES.none)
+            ? (highlight.has(name) ? PREF_STYLES.visited : PREF_STYLES.none)
             : (PREF_STYLES[statusOf(name)] || PREF_STYLES.none));
         c.save();
         c.lineJoin = 'round';
@@ -247,9 +246,8 @@
             c.fillStyle = styleOf(name).fill;
             c.fill(path);
         });
-        // 県境は白い細線 (塗りの差だけで県が分かるようにする)
-        c.lineWidth = 1.6;
-        c.strokeStyle = '#ffffff';
+        c.lineWidth = 1.2;
+        c.strokeStyle = PREF_BORDER;
         paths.forEach(({ path }) => c.stroke(path));
         if (inset) drawOkinawaFrame(c, project);
         c.restore();
@@ -265,7 +263,7 @@
             minY = Math.min(minY, y); maxY = Math.max(maxY, y);
         }));
         const pad = 14;
-        c.strokeStyle = 'rgba(20, 20, 40, 0.18)';
+        c.strokeStyle = PREF_BORDER;
         c.lineWidth = 2;
         c.setLineDash([8, 8]);
         roundRect(c, minX - pad, minY - pad, maxX - minX + pad * 2, maxY - minY + pad * 2, 12);
@@ -377,7 +375,7 @@
     function drawTiltMap(c, view, data, p) {
         const { rect } = view;
         view.prepare();
-        const statusOf = (name) => data.prefectures[name] || 'none';
+        const statusOf = visitedOf(data);
         const P = view.project;
         const ringPath = (ring, h) => {
             const path = new Path2D();
@@ -392,15 +390,12 @@
         c.save();
         clipToBox(c, rect);
         // 海
-        const sea = c.createLinearGradient(0, rect.y, 0, rect.y + rect.h);
-        sea.addColorStop(0, '#eef3fb');
-        sea.addColorStop(1, '#ffffff');
-        c.fillStyle = sea;
+        c.fillStyle = COLORS.box;
         c.fillRect(rect.x, rect.y, rect.w, rect.h);
 
         // 陸の厚み: 少し下にずらした影を先に描く
         const top = regions.map(region => ({ name: region.name, paths: region.lite.map(ring => ringPath(ring, 0)) }));
-        c.fillStyle = '#d3d8e3';
+        c.fillStyle = '#bdbdb9';
         regions.forEach(region => region.lite.forEach(ring => c.fill(ringPath(ring, -0.22))));
         // 県の塗り
         top.forEach(({ name, paths }) => {
@@ -408,8 +403,8 @@
             paths.forEach(path => c.fill(path));
         });
         c.lineJoin = 'round';
-        c.lineWidth = 1.4;
-        c.strokeStyle = '#ffffff';
+        c.lineWidth = 1.2;
+        c.strokeStyle = PREF_BORDER;
         top.forEach(({ paths }) => paths.forEach(path => c.stroke(path)));
 
         // 地上の軌跡
@@ -472,29 +467,16 @@
     }
 
     // ---------- 共通の飾り ----------
-    function drawBackground(c, tints) {
+    function drawBackground(c) {
         c.fillStyle = COLORS.bg;
         c.fillRect(0, 0, W, H);
-        // ごく淡い色のにじみ
-        tints.forEach(([x, y, r, color]) => {
-            const g = c.createRadialGradient(x, y, 0, x, y, r);
-            g.addColorStop(0, color);
-            g.addColorStop(1, 'rgba(255, 255, 255, 0)');
-            c.fillStyle = g;
-            c.fillRect(0, 0, W, H);
-        });
     }
 
-    // 線のない箱 (数字や地図を載せる台)
+    // 線も影もない、塗りだけの箱
     function drawBox(c, x, y, w, h, fill = COLORS.box) {
-        c.save();
-        c.shadowColor = 'rgba(30, 30, 60, 0.06)';
-        c.shadowBlur = 24;
-        c.shadowOffsetY = 6;
-        roundRect(c, x, y, w, h, 30);
+        roundRect(c, x, y, w, h, 14);
         c.fillStyle = fill;
         c.fill();
-        c.restore();
     }
 
     // アイコン付きの小見出し
@@ -508,35 +490,16 @@
         return size * 1.15 + 10 + c.measureText(text).width;
     }
 
-    // 黒い札にアイコンと見出しを白で書く
-    function drawTitleBadge(c, icon, text, y) {
-        c.save();
-        c.font = font(900, 58);
-        const iconSize = 60;
-        const textW = Math.min(W - 300, c.measureText(text).width);
-        const w = textW + iconSize + 18 + 96;
-        const h = 104;
-        const x = (W - w) / 2;
-        roundRect(c, x, y, w, h, h / 2);
-        c.fillStyle = COLORS.text;
-        c.fill();
-        drawIcon(c, icon, x + 48, y + (h - iconSize) / 2, iconSize, '#ffffff');
-        c.fillStyle = '#ffffff';
+    // 見出しは左寄せの太字。上に小さく期間などを添える
+    function drawHeader(c, note, icon, title) {
         c.textAlign = 'left';
-        c.textBaseline = 'middle';
-        fitText(c, text, x + 48 + iconSize + 18, y + h / 2 + 3, W - 300, 900, 58);
-        c.restore();
-    }
-
-    function drawHeader(c, kicker, icon, title) {
-        c.fillStyle = COLORS.faint;
-        c.font = font(600, 24, FONT_NUM);
-        c.textAlign = 'center';
         c.textBaseline = 'alphabetic';
-        if ('letterSpacing' in c) c.letterSpacing = '6px';
-        c.fillText(kicker, W / 2, 190);
-        if ('letterSpacing' in c) c.letterSpacing = '0px';
-        drawTitleBadge(c, icon, title, 210);
+        c.fillStyle = COLORS.sub;
+        c.font = font(700, 28);
+        c.fillText(note, 36, 196);
+        drawIcon(c, icon, 34, 222, 60, COLORS.text);
+        c.fillStyle = COLORS.text;
+        fitText(c, title, 112, 274, W - 150, 900, 64);
     }
 
     function drawFooter(c) {
@@ -544,7 +507,7 @@
         c.textBaseline = 'alphabetic';
         c.fillStyle = COLORS.faint;
         c.font = font(700, 22);
-        c.fillText('キセキ・カサネテ  ·  RECAP', W / 2, H - 28);
+        c.fillText('キセキ・カサネテ', W / 2, H - 28);
     }
 
     function drawSwatchRow(c, items, y, { left = null, right = null, gap = 26, size = 24 } = {}) {
@@ -553,9 +516,14 @@
         const total = widths.reduce((a, b) => a + b, 0) + gap * (items.length - 1);
         let x = left !== null ? left : right !== null ? right - total : (W - total) / 2;
         items.forEach((item, i) => {
-            roundRect(c, x, y - size * 0.45, size * 0.9, size * 0.9, 6);
+            roundRect(c, x, y - size * 0.45, size * 0.9, size * 0.9, 4);
             c.fillStyle = item.color;
             c.fill();
+            if (item.color === '#ffffff') {
+                c.lineWidth = 1.5;
+                c.strokeStyle = PREF_BORDER;
+                c.stroke();
+            }
             c.fillStyle = COLORS.sub;
             c.textAlign = 'left';
             c.textBaseline = 'middle';
@@ -624,8 +592,8 @@
             view,
             draw(c, t, { forExport = false } = {}) {
                 const p = reducedMotion ? 1 : t / INTRO_MS;
-                drawBackground(c, [[120, 300, 700, 'rgba(120, 180, 255, 0.18)'], [1000, 1700, 800, 'rgba(255, 140, 180, 0.16)']]);
-                drawHeader(c, `${start.y}.${start.m} — ${end.y}.${end.m}`, 'route', '大学3年間の軌跡');
+                drawBackground(c);
+                drawHeader(c, `${start.y}年${start.m}月〜${end.y}年${end.m}月`, 'route', '大学3年間の軌跡');
 
                 drawBox(c, mapRect.x, mapRect.y, mapRect.w, mapRect.h);
                 drawTiltMap(c, view, data, p);
@@ -633,33 +601,26 @@
                 // 凡例 (箱の下端に重ねる)
                 c.save();
                 clipToBox(c, mapRect);
-                const fade = c.createLinearGradient(0, mapRect.y + mapRect.h - 120, 0, mapRect.y + mapRect.h);
-                fade.addColorStop(0, 'rgba(255, 255, 255, 0)');
-                fade.addColorStop(0.45, 'rgba(255, 255, 255, 0.92)');
-                fade.addColorStop(1, 'rgba(255, 255, 255, 0.96)');
-                c.fillStyle = fade;
-                c.fillRect(mapRect.x, mapRect.y + mapRect.h - 120, mapRect.w, 120);
+                c.fillStyle = COLORS.box;
+                c.fillRect(mapRect.x, mapRect.y + mapRect.h - 104, mapRect.w, 104);
                 c.restore();
                 drawSwatchRow(c, data.eras.map(era => ({ label: `${era.label} ${fmt(era.km)}km`, color: eraColor(data, era.code) })),
                     mapRect.y + mapRect.h - 74, { left: mapRect.x + PAD, size: 22, gap: 20 });
-                drawSwatchRow(c, ['stay', 'visit', 'pass', 'none'].map(k => ({ label: PREF_STYLES[k].label, color: PREF_STYLES[k].swatch })),
+                drawSwatchRow(c, ['visited', 'none'].map(k => ({ label: PREF_STYLES[k].label, color: PREF_STYLES[k].fill })),
                     mapRect.y + mapRect.h - 32, { left: mapRect.x + PAD, size: 22, gap: 20 });
 
                 // 操作の案内 (保存する画像には入れない)
                 if (!forExport && !view.interacted) {
                     c.save();
                     c.font = font(700, 22);
-                    const text = 'ドラッグで回転 · ピンチで拡大';
-                    const tw = c.measureText(text).width + 70;
-                    const hx = mapRect.x + mapRect.w - PAD - tw, hy = mapRect.y + PAD - 4;
-                    roundRect(c, hx, hy, tw, 46, 23);
-                    c.fillStyle = 'rgba(22, 22, 29, 0.78)';
-                    c.fill();
-                    drawIcon(c, 'rotate', hx + 16, hy + 11, 24, '#ffffff');
-                    c.fillStyle = '#ffffff';
+                    const text = 'ドラッグで回転、ピンチで拡大';
+                    const tw = c.measureText(text).width + 34;
+                    const hx = mapRect.x + mapRect.w - PAD - tw, hy = mapRect.y + PAD - 10;
+                    drawIcon(c, 'rotate', hx, hy + 12, 24, COLORS.sub);
+                                        c.fillStyle = COLORS.sub;
                     c.textAlign = 'left';
                     c.textBaseline = 'middle';
-                    c.fillText(text, hx + 50, hy + 24);
+                    c.fillText(text, hx + 34, hy + 24);
                     c.restore();
                 }
 
@@ -689,7 +650,7 @@
                     const cx = bx + PAD + i * (cellW + 16);
                     const cy = by + 196;
                     roundRect(c, cx, cy, cellW, 64, 18);
-                    c.fillStyle = '#f3f4f8';
+                    c.fillStyle = '#ffffff';
                     c.fill();
                     drawIcon(c, mode.icon, cx + 16, cy + 18, 28, mode.color);
                     c.textAlign = 'left';
@@ -737,15 +698,15 @@
             label: `${y}年でいちばん動いた日は ${m}月${d}日。陸路だけで ${fmt(day.km)} km、${routeLabel}`,
             draw(c, t) {
                 const p = reducedMotion ? 1 : t / INTRO_MS;
-                drawBackground(c, [[980, 300, 700, 'rgba(120, 220, 150, 0.18)'], [100, 1600, 800, 'rgba(120, 180, 255, 0.16)']]);
-                drawHeader(c, `${y}  ·  BY LAND`, 'train', `${y}年 いちばん動いた日`);
+                drawBackground(c);
+                drawHeader(c, `${y}年・陸路のみ`, 'train', `${y}年でいちばん動いた日`);
 
                 // 日付と距離の箱
                 const hx = 32, hy = 334, hw = W - 64, hh = 206;
                 drawBox(c, hx, hy, hw, hh);
                 drawLabel(c, 'calendar', `${m}月${d}日（${weekday}）`, hx + PAD, hy + PAD + 34, { color: COLORS.text, size: 38, iconColor: COLORS.text });
                 drawLabel(c, 'train', `陸路だけで ${routeLabel}`, hx + PAD, hy + hh - PAD - 6, { size: 28 });
-                bigNumber(c, fmt(day.km * easeOut(p)), hx + hw - PAD - 76, hy + hh - PAD + 4, 136, color, 'right');
+                bigNumber(c, fmt(day.km * easeOut(p)), hx + hw - PAD - 76, hy + hh - PAD + 4, 136, COLORS.text, 'right');
                 c.fillStyle = COLORS.sub;
                 c.font = font(700, 44, FONT_NUM);
                 c.textAlign = 'right';
@@ -836,18 +797,18 @@
         const domestic = stays.cells.filter(cell => !cell.overseas).sort((a, b) => b.nights - a.nights);
         const overseas = data.summary.overseas.filter(o => o.nights > 0);
         const maxNights = Math.max(...domestic.map(cell => cell.nights), 1);
-        const statusOf = (name) => (data.prefectures[name] === 'stay' ? 'stay' : 'none');
+        const statusOf = visitedOf(data);
 
         return {
             label: `泊まった場所。自宅以外で ${stays.nights} 泊、${data.summary.stayedPrefectureCount} 都道府県`,
             draw(c, t) {
                 const p = reducedMotion ? 1 : t / INTRO_MS;
-                drawBackground(c, [[100, 300, 700, 'rgba(255, 140, 180, 0.16)'], [1000, 1500, 800, 'rgba(160, 130, 255, 0.16)']]);
-                drawHeader(c, 'WHERE I SLEPT', 'bed', '泊まった場所');
+                drawBackground(c);
+                drawHeader(c, '自宅以外', 'bed', '泊まった場所');
 
                 // 数字の箱 2 つ
                 const gap = 16, bw = (W - 64 - gap) / 2, by = 334, bh = 206;
-                drawStatBox(c, 32, by, bw, bh, 'moon', '自宅以外で', fmt(Math.round(stays.nights * easeOut(p))), '泊', { valueColor: COLORS.accent, valueSize: 96 });
+                drawStatBox(c, 32, by, bw, bh, 'moon', '自宅以外で', fmt(Math.round(stays.nights * easeOut(p))), '泊', { valueSize: 96 });
                 drawStatBox(c, 32 + bw + gap, by, bw, bh, 'pin', '泊まった都道府県', `${data.summary.stayedPrefectureCount}`,
                     overseas.length ? `+ 海外 ${overseas.map(o => `${o.name} ${o.nights}泊`).join('・')}` : '', { valueSize: 96 });
 
@@ -891,7 +852,7 @@
                     c.globalAlpha = appear;
                     c.textAlign = 'left';
                     c.textBaseline = 'alphabetic';
-                    c.fillStyle = i === 0 ? COLORS.accent : COLORS.faint;
+                    c.fillStyle = i === 0 ? COLORS.text : COLORS.faint;
                     c.font = font(800, 36, FONT_NUM);
                     c.fillText(`${i + 1}`, 32 + PAD, rowY);
                     c.fillStyle = COLORS.text;
@@ -902,7 +863,7 @@
                     c.fillStyle = COLORS.line;
                     c.fill();
                     roundRect(c, barX, rowY - 24, Math.max(20, barMax * (r.nights / maxTop) * easeOut(appear)), 20, 10);
-                    c.fillStyle = i === 0 ? COLORS.accent : '#b9bfcc';
+                    c.fillStyle = i === 0 ? COLORS.text : '#b4b4b0';
                     c.fill();
                     c.textAlign = 'right';
                     c.fillStyle = COLORS.text;

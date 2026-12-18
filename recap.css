@@ -9,8 +9,8 @@ html,
 body {
     margin: 0;
     height: 100%;
-    background: #e9e9ef;
-    color: #16161d;
+    background: #f3f3f1;
+    color: #1a1a1a;
     font-family: 'Zen Kaku Gothic New', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior: none;
@@ -32,10 +32,9 @@ body {
     position: relative;
     height: min(calc(100dvh - var(--action-height) - 46px), calc((100vw - 20px) * 16 / 9));
     aspect-ratio: 9 / 16;
-    border-radius: 14px;
+    border-radius: 10px;
     overflow: hidden;
-    background: #f4f4f7;
-    box-shadow: 0 10px 40px rgba(30, 30, 60, 0.12);
+    background: #ffffff;
     user-select: none;
     -webkit-user-select: none;
     touch-action: manipulation;
@@ -182,7 +181,7 @@ body {
     place-content: center;
     justify-items: center;
     gap: 14px;
-    background: #f4f4f7;
+    background: #ffffff;
     font-size: 14px;
     color: rgba(22, 22, 29, 0.6);
     transition: opacity 0.4s ease;
@@ -201,7 +200,7 @@ body {
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: #e8336d;
+    background: #1a1a1a;
     animation: pulse 1s ease-in-out infinite alternate;
 }
 
@@ -223,8 +222,7 @@ body {
     height: 56px;
     border: none;
     background: #ffffff;
-    color: #16161d;
-    box-shadow: 0 4px 16px rgba(30, 30, 60, 0.08);
+    color: #1a1a1a;
     font: inherit;
     font-size: 17px;
     font-weight: 700;
@@ -254,7 +252,7 @@ body {
 
 .round-button:active,
 .pill-button:active {
-    background: #f0f0f4;
+    background: #e8e8e5;
 }
 
 .toast {

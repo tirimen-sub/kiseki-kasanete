@@ -553,7 +553,7 @@
         c.textBaseline = 'alphabetic';
         c.fillStyle = color;
         const m = c.measureText(text);
-        const dx = align === 'left' ? m.actualBoundingBoxLeft : align === 'right' ? -m.actualBoundingBoxRight + m.width : 0;
+        const dx = align === 'left' ? m.actualBoundingBoxLeft : align === 'right' ? -m.actualBoundingBoxRight : 0;
         c.fillText(text, x + dx, y);
         return m.width + dx;
     }

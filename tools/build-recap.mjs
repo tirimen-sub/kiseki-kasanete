@@ -34,11 +34,12 @@ const ERAS = [
     { code: 'u2', label: '大学2年', color: '#7fd36a', start: TIME_UNIV_2, end: TIME_UNIV_3 },
     { code: 'u3', label: '大学3年', color: '#b36bff', start: TIME_UNIV_3, end: Infinity },
 ];
-// Recap で集計する期間の始まり (大学入学後)
-const RECAP_START = Date.parse('2024-04-01T00:00:00+09:00');
+// Recap で集計する年 (この年の 1/1 から記録の最後まで)
+const RECAP_YEAR = 2026;
+const RECAP_START = Date.parse(`${RECAP_YEAR}-01-01T00:00:00+09:00`);
 const eraOf = (t) => (t < TIME_UNIV_2 ? 'u1' : t < TIME_UNIV_3 ? 'u2' : 'u3');
 
-const BEST_DAY_YEAR = 2026;
+const BEST_DAY_YEAR = RECAP_YEAR;
 const JST_MS = 9 * 3600e3;
 const DAY_MS = 86400e3;
 const jstDate = (t) => new Date(t + JST_MS).toISOString().slice(0, 10);
@@ -256,8 +257,9 @@ function main() {
     const totalKm = eraKm.u1 + eraKm.u2 + eraKm.u3;
 
     // ---------- 宿泊 ----------
+    // 自宅は大学入学後のすべての夜から見つける (1 年分だけだと泊数が足りないことがあるため)
+    const homes = findHomes(findNights(allPoints, TIME_UNIV_1, periodEnd));
     const nights = findNights(allPoints, periodStart, periodEnd);
-    const homes = findHomes(nights);
     const isHome = (lat, lon) => homes.some(h => haversineDistance(h.lat, h.lon, lat, lon) < HOME_MASK_KM);
     const awayNights = nights.filter(nt => !isHome(nt.lat, nt.lon));
 
@@ -444,7 +446,9 @@ function main() {
         note: 'tools/build-recap.mjs で生成。位置は共有用に粗くしてある',
         generatedFrom: CSV_PATHS.map(p => path.basename(p)),
         period: { start: periodStart, end: periodEnd },
-        eras: ERAS.map(({ code, label, color }) => ({ code, label, color, km: round(eraKm[code], 1) })),
+        year: RECAP_YEAR,
+        // 期間に含まれる時期だけ
+        eras: ERAS.filter(({ code }) => eraKm[code] > 0).map(({ code, label, color }) => ({ code, label, color, km: round(eraKm[code], 1) })),
         summary: {
             totalKm: round(totalKm, 1),
             landKm: round(modeKm.land, 1),

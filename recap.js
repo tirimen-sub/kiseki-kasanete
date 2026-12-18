@@ -587,13 +587,13 @@
         const end = jstParts(data.period.end);
 
         return {
-            label: `大学3年間の軌跡。空路も含めた総移動距離 ${fmt(s.totalKm)} km、訪れた都道府県 ${s.prefectureCount}、飛行機 ${s.flights} 回、外泊 ${s.awayNights} 泊`,
+            label: `${data.year}年の軌跡。空路も含めた総移動距離 ${fmt(s.totalKm)} km、訪れた都道府県 ${s.prefectureCount}、飛行機 ${s.flights} 回、外泊 ${s.awayNights} 泊`,
             interactiveRect: mapRect,
             view,
             draw(c, t, { forExport = false } = {}) {
                 const p = reducedMotion ? 1 : t / INTRO_MS;
                 drawBackground(c);
-                drawHeader(c, `${start.y}年${start.m}月〜${end.y}年${end.m}月`, 'route', '大学3年間の軌跡');
+                drawHeader(c, `${start.y}年${start.m}月${start.d}日〜${end.m}月${end.d}日`, 'route', `${data.year}年の軌跡`);
 
                 drawBox(c, mapRect.x, mapRect.y, mapRect.w, mapRect.h);
                 drawTiltMap(c, view, data, p);
@@ -808,7 +808,7 @@
             draw(c, t) {
                 const p = reducedMotion ? 1 : t / INTRO_MS;
                 drawBackground(c);
-                drawHeader(c, '自宅以外の宿泊と、行った都道府県', 'bed', '泊まった場所');
+                drawHeader(c, `${data.year}年・自宅以外の宿泊と、行った都道府県`, 'bed', '泊まった場所');
 
                 // 数字の箱 2 つ
                 const gap = 16, bw = (W - 64 - gap) / 2, by = 334, bh = 170;

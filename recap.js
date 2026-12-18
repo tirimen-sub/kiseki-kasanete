@@ -129,6 +129,7 @@
         trophy: { stroke: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3.5 4M16 6h3a3 3 0 0 1-3.5 4M12 13v4M8.5 20.5h7M10 17h4v3.5h-4z' },
         ruler: { stroke: 'M3 15.5L15.5 3L21 8.5L8.5 21zM7 11.5l2 2M10 8.5l2 2M13 5.5l2 2M5.5 14l1 1M8.5 11l1 1M11.5 8l1 1' },
         rotate: { stroke: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v4.5h-4.5' },
+        car: { stroke: 'M4.5 16.5v-5l2-5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5l2 5v5zM4.5 11.5h15M7 16.5v2.5M17 16.5v2.5M8 14h.01M16 14h.01' },
     };
     const iconPaths = {};
     function drawIcon(c, name, x, y, size, color) {
@@ -800,6 +801,34 @@
                         }
                     });
                     c.restore();
+                }
+                // 地上の区間 (車) にも車のアイコンを置く。画面上で短すぎる区間は除き、いちばん長い区間には必ず置く
+                if (dayFlights.length) {
+                    const ground = day.route.map(line => {
+                        const pts = line.map(([lon, lat]) => project(lon, lat));
+                        let len = 0;
+                        for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+                        return { pts, len };
+                    }).sort((a, b) => b.len - a.len);
+                    ground.forEach((g, i) => {
+                        if (g.pts.length < 2 || (i > 0 && g.len < 90)) return;
+                        // 線の長さの半分の位置
+                        let half = g.len / 2, k = 1;
+                        for (; k < g.pts.length; k++) {
+                            const seg = Math.hypot(g.pts[k][0] - g.pts[k - 1][0], g.pts[k][1] - g.pts[k - 1][1]);
+                            if (half <= seg) break;
+                            half -= seg;
+                        }
+                        const [ax, ay] = g.pts[k - 1], [bx, by] = g.pts[Math.min(k, g.pts.length - 1)];
+                        const seg = Math.hypot(bx - ax, by - ay) || 1;
+                        const mx = ax + (bx - ax) * Math.min(1, half / seg);
+                        const my = ay + (by - ay) * Math.min(1, half / seg);
+                        c.beginPath();
+                        c.arc(mx, my, 26, 0, Math.PI * 2);
+                        c.fillStyle = '#ffffff';
+                        c.fill();
+                        drawIcon(c, 'car', mx - 17, my - 17, 34, color);
+                    });
                 }
                 if (p >= 1 && first && last) {
                     [[first, '出発'], [last, '到着']].forEach(([pt, label]) => {

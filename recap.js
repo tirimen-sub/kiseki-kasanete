@@ -837,24 +837,25 @@
         const stays = data.stays;
         const domestic = stays.cells.filter(cell => !cell.overseas).sort((a, b) => b.nights - a.nights);
         const maxNights = Math.max(...domestic.map(cell => cell.nights), 1);
-        const statusOf = visitedOf(data);
+        const tripPrefs = new Set(stays.prefectures || []);
+        const statusOf = name => (tripPrefs.has(name) ? 'visited' : 'none');
         const visits = data.visits || [];
         const overseasVisits = visits.filter(v => v.overseas);
         const top = visits.slice(0, 10);
         const maxDays = Math.max(...top.map(v => v.days), 1);
 
         return {
-            label: `泊まった場所と行った都道府県。自宅以外で ${stays.nights} 泊。行った都道府県は ${data.summary.prefectureCount}。`
+            label: `旅行先。旅先で ${stays.nights} 泊、行った都道府県は ${tripPrefs.size}。`
                 + `行った日数の多い順に ${top.map(v => `${v.name} ${v.days}日`).join('、')}`,
             draw(c, t) {
                 const p = reducedMotion ? 1 : t / INTRO_MS;
                 drawBackground(c);
-                drawHeader(c, `${data.year}年・自宅以外の宿泊と、行った都道府県`, 'bed', '泊まった場所');
+                drawHeader(c, `${data.year}年・住んでいた県（〜4/13 島根、4/14〜 東京）を除く`, 'bed', '旅行先');
 
                 // 数字の箱 2 つ
                 const gap = 16, bw = (W - 64 - gap) / 2, by = 334, bh = 170;
-                drawStatBox(c, 32, by, bw, bh, 'moon', '自宅以外で', fmt(Math.round(stays.nights * easeOut(p))), '泊', { valueSize: 84 });
-                drawStatBox(c, 32 + bw + gap, by, bw, bh, 'pin', '行った都道府県', `${data.summary.prefectureCount}`,
+                drawStatBox(c, 32, by, bw, bh, 'moon', '旅先で泊まった', fmt(Math.round(stays.nights * easeOut(p))), '泊', { valueSize: 84 });
+                drawStatBox(c, 32 + bw + gap, by, bw, bh, 'pin', '旅行で行った都道府県', `${tripPrefs.size}`,
                     overseasVisits.length ? `/ 47 + 海外${overseasVisits.length}` : '/ 47', { valueSize: 84 });
 
                 drawBox(c, mapRect.x, mapRect.y, mapRect.w, mapRect.h);
@@ -890,7 +891,7 @@
                 // 行った日数のランキング
                 const ly = mapRect.y + mapRect.h + 16, lh = H - 64 - ly;
                 drawBox(c, 32, ly, W - 64, lh);
-                drawLabel(c, 'trophy', 'よく行った都道府県', 32 + PAD, ly + PAD + 24);
+                drawLabel(c, 'trophy', 'よく行った旅行先', 32 + PAD, ly + PAD + 24);
                 c.textAlign = 'right';
                 c.textBaseline = 'alphabetic';
                 c.fillStyle = COLORS.faint;

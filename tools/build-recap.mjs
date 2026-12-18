@@ -37,6 +37,8 @@ const ERAS = [
 // Recap で集計する年 (この年の 1/1 から記録の最後まで)
 const RECAP_YEAR = 2026;
 const RECAP_START = Date.parse(`${RECAP_YEAR}-01-01T00:00:00+09:00`);
+// 2026/4/14 に島根から東京へ引っ越した
+const HOME_MOVE_TIME = Date.parse('2026-04-14T00:00:00+09:00');
 const eraOf = (t) => (t < TIME_UNIV_2 ? 'u1' : t < TIME_UNIV_3 ? 'u2' : 'u3');
 
 const BEST_DAY_YEAR = RECAP_YEAR;
@@ -270,6 +272,8 @@ function main() {
     const nights = findNights(allPoints, periodStart, periodEnd).filter(nt => !isAbroad(nt));
     const isHome = (lat, lon) => homes.some(h => haversineDistance(h.lat, h.lon, lat, lon) < HOME_MASK_KM);
     const awayNights = nights.filter(nt => !isHome(nt.lat, nt.lon));
+    // 住んでいた県 (2026/4/14 より前は島根、それ以降は東京)。3 枚目は住んでいた県を除いた旅行先だけを数える
+    const homePrefOn = time => (time < HOME_MOVE_TIME ? '島根県' : '東京都');
 
     // ---------- 都道府県の状態 ----------
     // stay: 泊まった / visit: 30 分以上とどまった / pass: 通っただけ
@@ -277,6 +281,7 @@ function main() {
     const stationaryMs = new Map();
     const passed = new Set();
     const visitDays = new Map(); // 県 → その県の記録がある日 (日本時間) の集合
+    const tripDays = new Map(); // 同じ集計で、その日に住んでいた県を除いたもの
     for (let i = 0; i < n; i++) {
         if (inFlight[i]) continue;
         const p = points[i];
@@ -286,6 +291,10 @@ function main() {
         passed.add(region.name);
         if (!visitDays.has(region.name)) visitDays.set(region.name, new Set());
         visitDays.get(region.name).add(jstDate(p.time));
+        if (region.name !== homePrefOn(p.time)) {
+            if (!tripDays.has(region.name)) tripDays.set(region.name, new Set());
+            tripDays.get(region.name).add(jstDate(p.time));
+        }
         if (i + 1 < n) {
             const q = points[i + 1];
             if (haversineDistance(p.lat, p.lon, q.lat, q.lon) < 0.3) {
@@ -303,8 +312,9 @@ function main() {
         nt.overseas = region.overseas;
         stayedRegions.add(region.name);
     }
-    for (const nt of awayNights) {
-        if (!nt.region) continue;
+    // 旅行先での宿泊: 自宅以外で、かつその夜に住んでいた県の外
+    const tripNights = awayNights.filter(nt => nt.region && nt.region !== homePrefOn(nt.time));
+    for (const nt of tripNights) {
         nightsByRegion.set(nt.region, (nightsByRegion.get(nt.region) || 0) + 1);
     }
     const prefectures = {};
@@ -313,8 +323,8 @@ function main() {
         else if ((stationaryMs.get(name) || 0) >= 30 * 60e3) prefectures[name] = 'visit';
         else if (passed.has(name)) prefectures[name] = 'pass';
     }
-    // 行った日数のランキング (海外も含む)
-    const visits = [...visitDays.entries()]
+    // 旅行先として行った日数のランキング
+    const visits = [...tripDays.entries()]
         .map(([name, days]) => ({ name, days: days.size, overseas: !japanNames.includes(name) }))
         .sort((a, b) => b.days - a.days);
     const overseas = [...passed].filter(name => !japanNames.includes(name)).map(name => ({
@@ -465,7 +475,7 @@ function main() {
 
     // ---------- 宿泊地 (約 10km の格子にまとめる) ----------
     const stayCells = new Map();
-    for (const nt of awayNights) {
+    for (const nt of tripNights) {
         const lon = round(snap(nt.lon, STAY_GRID), 2);
         const lat = round(snap(nt.lat, STAY_GRID), 2);
         const key = `${lon},${lat}`;
@@ -508,7 +518,8 @@ function main() {
         flightArcs,
         bestDay,
         stays: {
-            nights: awayNights.length,
+            nights: tripNights.length,
+            prefectures: [...tripDays.keys()].filter(name => japanNames.includes(name)),
             places: stays.length,
             regions: nightsByRegion.size,
             topRegions,

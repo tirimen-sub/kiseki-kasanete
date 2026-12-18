@@ -38,8 +38,8 @@ jobs:
       - name: Prepare site files
         run: |
           mkdir -p _site/data
-          cp index.html style.css main.js trajectory-loader.js _site/
-          cp data/trajectory.bin.gz data/japan-prefectures.json data/philippines.json data/trips.json _site/data/
+          cp index.html style.css main.js trajectory-loader.js recap.html recap.css recap.js _site/
+          cp data/trajectory.bin.gz data/japan-prefectures.json data/philippines.json data/trips.json data/recap.json _site/data/
 
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3

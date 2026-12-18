@@ -1,0 +1,272 @@
+/* キセキ・カサネテ RECAP (recap.html) */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    height: 100%;
+    background: #000;
+    color: #fff;
+    font-family: 'Zen Kaku Gothic New', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+}
+
+.recap-stage {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: max(10px, env(safe-area-inset-top)) 10px max(12px, env(safe-area-inset-bottom));
+}
+
+/* 9:16 の枠を、下のボタンの分を残して画面いっぱいに収める */
+.story {
+    --action-height: 64px;
+    position: relative;
+    height: min(calc(100dvh - var(--action-height) - 46px), calc((100vw - 20px) * 16 / 9));
+    aspect-ratio: 9 / 16;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #07060f;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+}
+
+#story-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.story-top {
+    position: absolute;
+    inset: 0 0 auto 0;
+    padding: 10px 12px 0;
+    z-index: 3;
+    pointer-events: none;
+    background: linear-gradient(rgba(0, 0, 0, 0.35), transparent);
+}
+
+.story-progress {
+    display: flex;
+    gap: 4px;
+}
+
+.story-progress span {
+    flex: 1;
+    height: 3px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.3);
+    overflow: hidden;
+}
+
+.story-progress span i {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: #fff;
+}
+
+.story-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+}
+
+.story-brand {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+}
+
+.story-brand b {
+    font-family: 'Outfit', sans-serif;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    margin-left: 4px;
+}
+
+.story-header-actions {
+    display: flex;
+    gap: 4px;
+    pointer-events: auto;
+}
+
+.icon-button {
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: #fff;
+    cursor: pointer;
+}
+
+.icon-button svg {
+    width: 22px;
+    height: 22px;
+    fill: currentColor;
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.5));
+}
+
+.icon-button:focus-visible,
+.round-button:focus-visible,
+.pill-button:focus-visible,
+.tap-zone:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -2px;
+}
+
+#pause-button .icon-play,
+#pause-button.paused .icon-pause {
+    display: none;
+}
+
+#pause-button.paused .icon-play {
+    display: inline;
+}
+
+.tap-zone {
+    position: absolute;
+    top: 80px;
+    bottom: 0;
+    z-index: 2;
+    border: none;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.tap-prev {
+    left: 0;
+    width: 33%;
+}
+
+.tap-next {
+    right: 0;
+    width: 67%;
+}
+
+.story-loading {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    background: #07060f;
+    font-size: 14px;
+    color: rgba(255, 255, 255, 0.7);
+    transition: opacity 0.4s ease;
+}
+
+.story-loading.hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.story-loading p {
+    margin: 0;
+}
+
+.story-loading-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #ff5c8a;
+    box-shadow: 0 0 20px #ff5c8a;
+    animation: pulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes pulse {
+    from { transform: scale(0.7); opacity: 0.5; }
+    to { transform: scale(1.2); opacity: 1; }
+}
+
+.story-actions {
+    display: flex;
+    gap: 12px;
+    width: min(100%, calc((100dvh - 110px) * 9 / 16));
+    height: var(--action-height, 56px);
+    max-height: 56px;
+}
+
+.round-button,
+.pill-button {
+    height: 56px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: transparent;
+    color: #fff;
+    font: inherit;
+    font-size: 17px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.round-button {
+    width: 56px;
+    flex: 0 0 56px;
+    border-radius: 50%;
+}
+
+.pill-button {
+    flex: 1;
+    border-radius: 999px;
+}
+
+.round-button svg,
+.pill-button svg {
+    width: 24px;
+    height: 24px;
+}
+
+.round-button:active,
+.pill-button:active {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(96px + env(safe-area-inset-bottom));
+    transform: translate(-50%, 10px);
+    margin: 0;
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.95);
+    color: #111;
+    font-size: 13px;
+    font-weight: 700;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 10;
+}
+
+.toast.visible {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .story-loading-dot {
+        animation: none;
+    }
+}

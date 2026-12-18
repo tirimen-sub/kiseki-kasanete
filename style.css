@@ -364,6 +364,44 @@ body.theme-light #follow-toggle-button.active {
     cursor: pointer;
 }
 
+#recap-button {
+    position: fixed;
+    top: 162px;
+    right: 18px;
+    z-index: 30;
+    height: 40px;
+    min-width: 40px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    border: 1px solid rgba(255, 92, 138, 0.6);
+    border-radius: 999px;
+    background: rgba(15, 15, 15, 0.72);
+    color: #ff8fb0;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    text-decoration: none;
+}
+
+body.theme-light #recap-button {
+    background: rgba(255, 255, 255, 0.9);
+    color: #d61f5a;
+}
+
+.result-recap-link {
+    display: block;
+    margin: -4px 0 12px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: linear-gradient(90deg, rgba(255, 92, 138, 0.22), rgba(179, 107, 255, 0.22));
+    color: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+#recap-button:hover,
 #result-button:hover,
 #help-button:hover {
     transform: translateY(-1px);

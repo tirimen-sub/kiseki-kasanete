@@ -19,7 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CSV_PATHS = (process.argv.length > 2
@@ -415,4 +415,10 @@ function main() {
     console.log(`wrote ${path.relative(ROOT, OUT_PATH)}: ${(gz.length / 1024 / 1024).toFixed(2)} MB (raw ${(raw.length / 1024 / 1024).toFixed(2)} MB) in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 }
 
-main();
+// tools/build-recap.mjs から関数だけを使えるよう、直接実行されたときだけ main() を呼ぶ
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) main();
+
+export {
+    ROOT, REGION_GEOJSON_PATHS, loadPoints, removeGpsSpikes, haversineDistance,
+    extractPrefectureLabel, buildPrefectureIndex, detectFlights,
+};

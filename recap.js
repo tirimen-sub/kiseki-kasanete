@@ -308,7 +308,24 @@
         return cached;
     }
 
-    function drawBaseMap(c, project, { inset = false, statusOf = () => 'none', highlight = null } = {}) {
+    // 県の塗りは毎フレーム描くと重いので、地図の箱の大きさの画像に一度だけ描いて使い回す
+    const baseMapCache = new WeakMap();
+    function drawBaseMap(c, project, opts = {}) {
+        const rect = project.rect;
+        let layer = baseMapCache.get(project);
+        if (!layer) {
+            layer = document.createElement('canvas');
+            layer.width = Math.ceil(rect.w);
+            layer.height = Math.ceil(rect.h);
+            const lc = layer.getContext('2d');
+            lc.translate(-rect.x, -rect.y);
+            drawBaseMapNow(lc, project, opts);
+            baseMapCache.set(project, layer);
+        }
+        c.drawImage(layer, rect.x, rect.y);
+    }
+
+    function drawBaseMapNow(c, project, { inset = false, statusOf = () => 'none', highlight = null } = {}) {
         const paths = regionPaths(project, inset);
         const styleOf = (name) => (highlight
             ? (highlight.has(name) ? PREF_STYLES.visited : PREF_STYLES.none)
@@ -383,9 +400,9 @@
 
     // ---------- 立体の地図 (1 枚目) ----------
     // 地面を lon/lat の平面とし、真上から yaw だけ回して pitch だけ傾けた位置から透視投影で見る
-    // 本州の弓なりが縦長の箱に沿うよう、少し回した向きを初期値にする
-    const TILT_DEFAULT = { yaw: 34, pitch: 58, zoom: 1, lon: 137.2, lat: 36.6 };
-    const TILT_ZOOM_MIN = 0.75;
+    // 北が上、手前から斜めに見下ろす向きを初期値にする。大きさと中心は行った範囲に合わせて決める (fitTo)
+    const TILT_DEFAULT = { yaw: 0, pitch: 42, zoom: 1, lon: 137.2, lat: 36.6 };
+    const TILT_ZOOM_MIN = 0.75; // 初期の大きさに対する倍率
     const TILT_ZOOM_MAX = 2.4; // これ以上は寄せない (位置が細かく見えすぎないように)
     const TILT_PITCH_MAX = 68;
     const CAMERA_DIST = 19;    // 度の単位。小さいほど遠近感が強い
@@ -397,7 +414,40 @@
         const baseScale = rect.h / 12;
         let cache = null;
 
-        view.reset = () => Object.assign(view, TILT_DEFAULT);
+        let home = { ...TILT_DEFAULT };
+        view.reset = () => Object.assign(view, home);
+        // points ([lon, lat]) が箱 (上下の余白 insetTop / insetBottom を除く) に収まる初期の向きを決める
+        view.fitTo = (points, insetTop, insetBottom) => {
+            Object.assign(view, TILT_DEFAULT);
+            let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+            points.forEach(([lon, lat]) => {
+                minLon = Math.min(minLon, lon); maxLon = Math.max(maxLon, lon);
+                minLat = Math.min(minLat, lat); maxLat = Math.max(maxLat, lat);
+            });
+            view.lon = (minLon + maxLon) / 2;
+            view.lat = (minLat + maxLat) / 2;
+            const availH = rect.h - insetTop - insetBottom;
+            const targetX = rect.x + rect.w / 2, targetY = rect.y + insetTop + availH / 2;
+            for (let pass = 0; pass < 3; pass++) {
+                view.prepare();
+                let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+                points.forEach(([lon, lat]) => {
+                    const [x, y] = view.project(lon, lat);
+                    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+                });
+                const k = Math.min((rect.w - PAD * 2) / (x1 - x0), availH / (y1 - y0));
+                view.zoom *= pass === 0 ? k : Math.sqrt(k);
+                view.prepare();
+                x0 = Infinity; x1 = -Infinity; y0 = Infinity; y1 = -Infinity;
+                points.forEach(([lon, lat]) => {
+                    const [x, y] = view.project(lon, lat);
+                    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+                });
+                view.panBy(targetX - (x0 + x1) / 2, targetY - (y0 + y1) / 2);
+            }
+            home = { yaw: view.yaw, pitch: view.pitch, zoom: view.zoom, lon: view.lon, lat: view.lat };
+            view.homeZoom = view.zoom;
+        };
 
         // 毎フレーム呼ぶ前に一度だけ三角関数を計算しておく
         view.prepare = () => {
@@ -441,7 +491,8 @@
         };
         view.zoomBy = (factor) => {
             const before = view.zoom;
-            view.zoom = clamp(view.zoom * factor, TILT_ZOOM_MIN, TILT_ZOOM_MAX);
+            const base = view.homeZoom || 1;
+            view.zoom = clamp(view.zoom * factor, base * TILT_ZOOM_MIN, base * TILT_ZOOM_MAX);
             return view.zoom / before;
         };
         // 画面上で angle (ラジアン、時計回りが正) だけ回す。(sx, sy) の下の場所はなるべく動かさない
@@ -481,23 +532,33 @@
 
         c.save();
         clipToBox(c, rect);
-        // 海
-        c.fillStyle = COLORS.box;
-        c.fillRect(rect.x, rect.y, rect.w, rect.h);
-
-        // 陸の厚み: 少し下にずらした影を先に描く
-        const top = regions.map(region => ({ name: region.name, paths: region.lite.map(ring => ringPath(ring, 0)) }));
-        c.fillStyle = '#c6d8f0';
-        regions.forEach(region => region.lite.forEach(ring => c.fill(ringPath(ring, -0.22))));
-        // 県の塗り
-        top.forEach(({ name, paths }) => {
-            c.fillStyle = (PREF_STYLES[statusOf(name)] || PREF_STYLES.none).fill;
-            paths.forEach(path => c.fill(path));
-        });
-        c.lineJoin = 'round';
-        c.lineWidth = 1.2;
-        c.strokeStyle = PREF_BORDER;
-        top.forEach(({ paths }) => paths.forEach(path => c.stroke(path)));
+        // 海と陸は、向きが変わったときだけ描き直す (アニメーション中は画像を使い回す)
+        const landKey = [view.yaw, view.pitch, view.zoom, view.lon, view.lat].join('|');
+        if (!view.landLayer || view.landKey !== landKey) {
+            const layer = view.landLayer || document.createElement('canvas');
+            layer.width = Math.ceil(rect.w);
+            layer.height = Math.ceil(rect.h);
+            const lc = layer.getContext('2d');
+            lc.translate(-rect.x, -rect.y);
+            lc.fillStyle = COLORS.box;
+            lc.fillRect(rect.x, rect.y, rect.w, rect.h);
+            // 陸の厚み: 少し下にずらした影を先に描く
+            const top = regions.map(region => ({ name: region.name, paths: region.lite.map(ring => ringPath(ring, 0)) }));
+            lc.fillStyle = '#c6d8f0';
+            regions.forEach(region => region.lite.forEach(ring => lc.fill(ringPath(ring, -0.22))));
+            // 県の塗り
+            top.forEach(({ name, paths }) => {
+                lc.fillStyle = (PREF_STYLES[statusOf(name)] || PREF_STYLES.none).fill;
+                paths.forEach(path => lc.fill(path));
+            });
+            lc.lineJoin = 'round';
+            lc.lineWidth = 1.2;
+            lc.strokeStyle = PREF_BORDER;
+            top.forEach(({ paths }) => paths.forEach(path => lc.stroke(path)));
+            view.landLayer = layer;
+            view.landKey = landKey;
+        }
+        c.drawImage(view.landLayer, rect.x, rect.y);
 
         // 地上の軌跡
         const lines = data.eras.flatMap(era => data.track[era.code].map(line => ({ line, color: eraColor(data, era.code) })));
@@ -682,6 +743,16 @@
         const totalY = BOTTOM - TOTAL_H;
         const mapRect = { x: M, y: TOP, w: W - M * 2, h: totalY - GAP - TOP };
         const view = createTiltView(mapRect);
+        // 初期の向き: 北が上。行った県と軌跡がちょうど収まる大きさ (上は操作の案内、下は凡例の分をあける)
+        {
+            const fitPoints = [];
+            regions.filter(r => data.prefectures[r.name]).forEach(r => r.lite.forEach(ring => ring.forEach(pt => fitPoints.push(pt))));
+            data.eras.forEach(era => data.track[era.code].forEach(line => line.forEach(pt => fitPoints.push(pt))));
+            // 東京都の小笠原諸島などの離島まで入れると本土が小さくなるので、本土の範囲に絞る
+            const mainland = fitPoints.filter(([lon, lat]) => lon >= JAPAN_BOUNDS.minLon && lon <= JAPAN_BOUNDS.maxLon
+                && lat >= 31 && lat <= JAPAN_BOUNDS.maxLat);
+            if (mainland.length) view.fitTo(mainland, PAD + 72, 72);
+        }
         const s = data.summary;
         const start = jstParts(data.period.start);
         const end = jstParts(data.period.end);
@@ -790,11 +861,9 @@
         const last = routePoints[routePoints.length - 1];
 
         return {
-            animMs: 0,
             label: `${y}年でいちばん動いた日は ${m}月${d}日。${fmt(day.km)} km、${routeLabel}${dayFlights.length ? '（飛行機を含む）' : ''}`,
             draw(c, t, { forExport = false } = {}) {
-                // 2 枚目は動かさない (地図が細かく、毎フレーム描くと重いため)
-                const p = 1;
+                const p = reducedMotion ? 1 : t / INTRO_MS;
                 drawBackground(c);
                 drawHeader(c, `${y}年・1日の移動距離`, 'route', `${y}年でいちばん動いた日`);
 
@@ -852,7 +921,7 @@
                     c.restore();
                 }
                 // 地上の区間 (車) にも車のアイコンを置く。画面上で短すぎる区間は除き、いちばん長い区間には必ず置く
-                if (dayFlights.length) {
+                if (dayFlights.length && p >= 1) {
                     const ground = day.route.map(line => {
                         const pts = line.map(([lon, lat]) => project(lon, lat));
                         let len = 0;
@@ -914,6 +983,7 @@
                 others.forEach((r, i) => {
                     const rowY = ly + 116 + i * ROW_H;
                     const rd = parseYmd(r.date);
+                    c.globalAlpha = reducedMotion ? 1 : clamp((t - INTRO_MS * 0.5 - i * 150) / 400, 0, 1);
                     if (i > 0) {
                         c.fillStyle = COLORS.line;
                         c.fillRect(M + PAD, rowY - 44, W - M * 2 - PAD * 2, 2);
@@ -1098,7 +1168,7 @@
     function updateProgressBars(elapsed) {
         [...progressEl.children].forEach((bar, i) => {
             const fill = i < pageIndex ? 1 : i > pageIndex ? 0 : clamp(elapsed / PAGE_MS, 0, 1);
-            bar.firstChild.style.width = `${fill * 100}%`;
+            bar.firstChild.style.transform = `scaleX(${fill})`;
         });
     }
 
@@ -1264,7 +1334,10 @@
         else inertia = null;
     }
 
+    // タッチは touch イベントで扱う (iPhone では 2 本指の操作が pointer イベントに届かないことがあるため)。
+    // マウスとペンは pointer イベント
     mapTouch.addEventListener('pointerdown', (event) => {
+        if (event.pointerType === 'touch') return;
         stopInertia();
         mapTouch.setPointerCapture(event.pointerId);
         const mode = event.pointerType === 'mouse'
@@ -1276,6 +1349,7 @@
     });
 
     mapTouch.addEventListener('pointermove', (event) => {
+        if (event.pointerType === 'touch') return;
         const view = currentView();
         const prev = pointers.get(event.pointerId);
         if (!view || !prev) return;
@@ -1312,6 +1386,7 @@
     });
 
     const endPointer = (event) => {
+        if (event.pointerType === 'touch') return;
         const prev = pointers.get(event.pointerId);
         pointers.delete(event.pointerId);
         lastPinch = pointers.size === 2 ? pinchState() : null;
@@ -1324,6 +1399,63 @@
     mapTouch.addEventListener('pointerup', endPointer);
     mapTouch.addEventListener('pointercancel', endPointer);
     mapTouch.addEventListener('contextmenu', (event) => event.preventDefault());
+
+    // ---- タッチ: 1 本指で移動、2 本指でピンチ (拡大縮小)・ひねり (回転)・ずらし (移動) ----
+    let touchLast = null; // { x, y } (1 本指) または pinchState と同じ形 (2 本指)
+    let touchVel = { x: 0, y: 0 };
+    const touchState = (touches) => {
+        if (touches.length >= 2) {
+            const a = touches[0], b = touches[1];
+            return {
+                n: 2,
+                dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+                angle: Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX),
+                mx: (a.clientX + b.clientX) / 2, my: (a.clientY + b.clientY) / 2,
+            };
+        }
+        return { n: 1, mx: touches[0].clientX, my: touches[0].clientY };
+    };
+    mapTouch.addEventListener('touchstart', (event) => {
+        event.preventDefault();
+        stopInertia();
+        startMapInteraction();
+        touchLast = touchState(event.touches);
+        touchVel = { x: 0, y: 0 };
+    }, { passive: false });
+    mapTouch.addEventListener('touchmove', (event) => {
+        event.preventDefault();
+        const view = currentView();
+        if (!view || !touchLast || !event.touches.length) return;
+        const next = touchState(event.touches);
+        const k = cssToCanvas();
+        if (next.n !== touchLast.n) { touchLast = next; return; } // 指の数が変わった瞬間は跳ばないように基準だけ取り直す
+        const dx = (next.mx - touchLast.mx) * k, dy = (next.my - touchLast.my) * k;
+        if (next.n === 2) {
+            const [px, py] = canvasPoint(next.mx, next.my);
+            if (touchLast.dist > 0) view.zoomAt(next.dist / touchLast.dist, px, py);
+            let dAngle = next.angle - touchLast.angle;
+            if (dAngle > Math.PI) dAngle -= Math.PI * 2;
+            if (dAngle < -Math.PI) dAngle += Math.PI * 2;
+            if (Math.abs(dAngle) > 0.001) view.rotateAt(dAngle, px, py);
+        }
+        view.panBy(dx, dy);
+        touchVel = next.n === 1 ? { x: dx, y: dy } : { x: 0, y: 0 };
+        touchLast = next;
+        dirty = true;
+    }, { passive: false });
+    const touchEnd = (event) => {
+        event.preventDefault();
+        if (event.touches.length) { touchLast = touchState(event.touches); return; }
+        touchLast = null;
+        if (event.type === 'touchend' && Math.hypot(touchVel.x, touchVel.y) > 1) {
+            inertia = { kind: 'pan', vx: touchVel.x, vy: touchVel.y };
+            inertiaFrame = requestAnimationFrame(runInertia);
+        }
+    };
+    mapTouch.addEventListener('touchend', touchEnd, { passive: false });
+    mapTouch.addEventListener('touchcancel', touchEnd, { passive: false });
+    // iPhone の Safari が 2 本指の操作をページの拡大に使わないように
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(type => mapTouch.addEventListener(type, (event) => event.preventDefault(), { passive: false }));
 
     mapTouch.addEventListener('wheel', (event) => {
         const view = currentView();
@@ -1453,6 +1585,8 @@
     const FACTORIES = [makePage1, makePage2, makePage3];
 
     function copyViewState(from, to) {
+        // 触っていなければ、新しい大きさで決めた初期の向きのままにする
+        if (!from.interacted) return;
         ['yaw', 'pitch', 'zoom', 'lon', 'lat', 'interacted'].forEach(key => { to[key] = from[key]; });
     }
 
@@ -1468,6 +1602,12 @@
             if (page.view && old[i] && old[i].view) copyViewState(old[i].view, page.view);
         });
         if (pageIndex >= pages.length) pageIndex = 0;
+        // 地図の画像を先に作っておく (ページを開いた最初のフレームで引っかからないように)
+        const scratch = document.createElement('canvas');
+        scratch.width = W;
+        scratch.height = H;
+        const sc = scratch.getContext('2d');
+        pages.forEach(page => page.draw(sc, PAGE_MS, { forExport: true }));
     }
 
     function cssEnv(name) {

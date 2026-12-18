@@ -44,6 +44,9 @@ const JST_MS = 9 * 3600e3;
 const DAY_MS = 86400e3;
 const jstDate = (t) => new Date(t + JST_MS).toISOString().slice(0, 10);
 
+// 日本の範囲 (沖縄・小笠原まで含む)。この外にいた記録は海外として集計しない
+const isAbroad = (p) => p.lat < 24 || p.lat > 46 || p.lon < 122 || p.lon > 154;
+
 // 粗くする格子 (度)
 const TRACK_GRID = 0.02;
 const ROUTE_GRID = 0.01;
@@ -220,7 +223,14 @@ function main() {
 
     // 大学入学以降だけを使う
     const startIndex = allPoints.findIndex(p => p.time >= RECAP_START);
-    const points = allPoints.slice(startIndex);
+    // 海外 (日本の範囲の外) にいた点と、海外へ行き来した飛行区間はまるごと除く
+    const periodPoints = allPoints.slice(startIndex);
+    const abroad = new Uint8Array(periodPoints.length);
+    periodPoints.forEach((p, i) => { if (isAbroad(p)) abroad[i] = 1; });
+    detectFlights(periodPoints).forEach(([dep, arr]) => {
+        if (abroad[dep] || abroad[arr]) for (let k = dep; k <= arr; k++) abroad[k] = 1;
+    });
+    const points = periodPoints.filter((_, i) => !abroad[i]);
     const n = points.length;
     const periodStart = points[0].time;
     const periodEnd = points[n - 1].time;
@@ -232,7 +242,7 @@ function main() {
     // ---------- 距離 (build-data.mjs と同じ規則: 精度 30m 以内の点を結び、10m 超の移動を加算) ----------
     const eraKm = { u1: 0, u2: 0, u3: 0 };
     const modeKm = { land: 0, air: 0, sea: 0 };
-    const dayLandKm = new Map(); // 'YYYY-MM-DD' → km
+    const dayKm = new Map(); // 'YYYY-MM-DD' → km (陸・空・海すべて)
     let last = null, lastIndex = -1;
     for (let i = 0; i < n; i++) {
         const p = points[i];
@@ -247,10 +257,8 @@ function main() {
         // 記録が途切れたまま遠くへ移動した区間 (飛行機) も空路にする
         else if (d > 150 && (p.time - last.time) < d / 300 * 3600e3) mode = 'air';
         modeKm[mode] += d;
-        if (mode === 'land') {
-            const key = jstDate(p.time);
-            dayLandKm.set(key, (dayLandKm.get(key) || 0) + d);
-        }
+        const key = jstDate(p.time);
+        dayKm.set(key, (dayKm.get(key) || 0) + d);
         last = p;
         lastIndex = i;
     }
@@ -259,7 +267,7 @@ function main() {
     // ---------- 宿泊 ----------
     // 自宅は大学入学後のすべての夜から見つける (1 年分だけだと泊数が足りないことがあるため)
     const homes = findHomes(findNights(allPoints, TIME_UNIV_1, periodEnd));
-    const nights = findNights(allPoints, periodStart, periodEnd);
+    const nights = findNights(allPoints, periodStart, periodEnd).filter(nt => !isAbroad(nt));
     const isHome = (lat, lon) => homes.some(h => haversineDistance(h.lat, h.lon, lat, lon) < HOME_MASK_KM);
     const awayNights = nights.filter(nt => !isHome(nt.lat, nt.lon));
 
@@ -364,8 +372,8 @@ function main() {
         flushTrack();
     }
 
-    // ---------- 2026 年で一番動いた日 (陸路) ----------
-    const yearDays = [...dayLandKm.entries()]
+    // ---------- 2026 年で一番動いた日 (陸・空・海すべての距離) ----------
+    const yearDays = [...dayKm.entries()]
         .filter(([date]) => date.startsWith(`${BEST_DAY_YEAR}-`))
         .sort((a, b) => b[1] - a[1]);
     const describeDay = (date) => {
@@ -377,8 +385,31 @@ function main() {
             if (p.time < from || p.time >= to || inFlight[i]) continue;
             dayPoints.push(p);
         }
+        // 地上の線は 30km 以上の飛びで切り、飛行機 (検出した飛行区間と、記録が途切れたまま速く移動した区間) は弧にする
+        const groundLines = [];
+        const arcs = [];
+        let current = [];
+        for (let i = 0; i < dayPoints.length; i++) {
+            const p = dayPoints[i];
+            const q = dayPoints[i - 1];
+            if (q) {
+                const jump = haversineDistance(q.lat, q.lon, p.lat, p.lon);
+                if (jump > 30) {
+                    groundLines.push(current);
+                    current = [];
+                    const hours = Math.max((p.time - q.time) / 3600e3, 1 / 60);
+                    if (jump > 150 && jump / hours > 300) arcs.push([q, p]);
+                }
+            }
+            current.push(p);
+        }
+        groundLines.push(current);
+        flights.forEach(([dep, arr]) => {
+            if (points[dep].time >= from && points[dep].time < to) arcs.push([points[dep], points[arr]]);
+        });
         const regions = [];
         for (const p of dayPoints) {
+            if (p.alt > 300) continue;
             const region = findRegion(p.lon, p.lat);
             if (region && regions[regions.length - 1] !== region.name) regions.push(region.name);
         }
@@ -395,7 +426,9 @@ function main() {
         }
         return {
             date,
-            km: round(dayLandKm.get(date), 1),
+            km: round(dayKm.get(date), 1),
+            groundLines,
+            arcs,
             regions: uniqueRegions,
             startRegion: regions[0] || null,
             endRegion: regions[regions.length - 1] || null,
@@ -415,8 +448,16 @@ function main() {
         // 時刻は 30 分単位に丸める
         moveStart: best.moveStart && Math.round(best.moveStart / 1800e3) * 1800e3,
         moveEnd: best.moveEnd && Math.round(best.moveEnd / 1800e3) * 1800e3,
-        route: coarsenPolyline(best.dayPoints.map(p => [p.lon, p.lat]), ROUTE_GRID, homes)
+        route: best.groundLines.flatMap(line => coarsenPolyline(line.map(p => [p.lon, p.lat]), ROUTE_GRID, homes))
             .map(line => simplify(line, ROUTE_GRID * 0.75)),
+        // 同じ便が「飛行区間」と「記録の飛び」の両方で見つかることがあるので重複を除く
+        flights: [...new Map(best.arcs.map(([a, b]) => {
+            const arc = {
+                from: [round(snap(a.lon, STAY_GRID), 2), round(snap(a.lat, STAY_GRID), 2)],
+                to: [round(snap(b.lon, STAY_GRID), 2), round(snap(b.lat, STAY_GRID), 2)],
+            };
+            return [JSON.stringify(arc), arc];
+        })).values()],
         ranking: ranking.map(day => ({ date: day.date, km: day.km, startRegion: day.startRegion, endRegion: day.endRegion })),
         daysMoved: yearDays.filter(([, km]) => km >= 1).length,
         averageKm: round(yearDays.reduce((sum, [, km]) => sum + km, 0) / Math.max(1, yearDays.length), 1),

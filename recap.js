@@ -684,7 +684,9 @@
         if (!day) return null;
         const mapRect = { x: 32, y: 556, w: W - 64, h: 690 };
         const routePoints = day.route.flat();
-        const project = makeProjection(boundsAround(routePoints, mapRect, 0.06), mapRect);
+        const dayFlights = day.flights || [];
+        // 地図の範囲には飛行機の出発地・到着地も含める
+        const project = makeProjection(boundsAround([...routePoints, ...dayFlights.flatMap(f => [f.from, f.to])], mapRect, 0.14), mapRect);
         const color = eraColor(data, day.era);
         const lines = day.route.map(line => ({ line, color }));
         const passed = new Set(day.regions);
@@ -696,17 +698,17 @@
         const last = routePoints[routePoints.length - 1];
 
         return {
-            label: `${y}年でいちばん動いた日は ${m}月${d}日。陸路だけで ${fmt(day.km)} km、${routeLabel}`,
+            label: `${y}年でいちばん動いた日は ${m}月${d}日。${fmt(day.km)} km、${routeLabel}${dayFlights.length ? '（飛行機を含む）' : ''}`,
             draw(c, t) {
                 const p = reducedMotion ? 1 : t / INTRO_MS;
                 drawBackground(c);
-                drawHeader(c, `${y}年・陸路のみ`, 'train', `${y}年でいちばん動いた日`);
+                drawHeader(c, `${y}年・1日の移動距離`, 'route', `${y}年でいちばん動いた日`);
 
                 // 日付と距離の箱
                 const hx = 32, hy = 334, hw = W - 64, hh = 206;
                 drawBox(c, hx, hy, hw, hh);
                 drawLabel(c, 'calendar', `${m}月${d}日（${weekday}）`, hx + PAD, hy + PAD + 34, { color: COLORS.text, size: 38, iconColor: COLORS.text });
-                drawLabel(c, 'train', `陸路だけで ${routeLabel}`, hx + PAD, hy + hh - PAD - 6, { size: 28 });
+                drawLabel(c, dayFlights.length ? 'plane' : 'train', `${routeLabel}${dayFlights.length ? '（飛行機）' : ''}`, hx + PAD, hy + hh - PAD - 6, { size: 28 });
                 bigNumber(c, fmt(day.km * easeOut(p)), hx + hw - PAD - 76, hy + hh - PAD + 4, 136, COLORS.text, 'right');
                 c.fillStyle = COLORS.sub;
                 c.font = font(700, 44, FONT_NUM);
@@ -719,6 +721,44 @@
                 clipToBox(c, mapRect);
                 drawBaseMap(c, project, { highlight: passed });
                 drawRouteLines(c, project, lines, p * 1.02, 7);
+                // 飛行機は点線の弧
+                const flightP = easeOut((p - 0.3) / 0.7);
+                if (flightP > 0) {
+                    c.save();
+                    c.setLineDash([12, 12]);
+                    c.lineCap = 'round';
+                    dayFlights.forEach(f => {
+                        const [x1, y1] = project(f.from[0], f.from[1]);
+                        const [x2, y2] = project(f.to[0], f.to[1]);
+                        const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+                        const cx = (x1 + x2) / 2 - (y2 - y1) / len * len * 0.2;
+                        const cy = (y1 + y2) / 2 + (x2 - x1) / len * len * 0.2;
+                        const steps = 40, end = Math.round(steps * flightP);
+                        c.beginPath();
+                        for (let i = 0; i <= end; i++) {
+                            const t2 = i / steps;
+                            const px = (1 - t2) ** 2 * x1 + 2 * (1 - t2) * t2 * cx + t2 ** 2 * x2;
+                            const py = (1 - t2) ** 2 * y1 + 2 * (1 - t2) * t2 * cy + t2 ** 2 * y2;
+                            if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+                        }
+                        c.strokeStyle = color;
+                        c.lineWidth = 5;
+                        c.stroke();
+                        if (flightP >= 1) {
+                            const t2 = 0.5;
+                            const mx = (1 - t2) ** 2 * x1 + 2 * (1 - t2) * t2 * cx + t2 ** 2 * x2;
+                            const my = (1 - t2) ** 2 * y1 + 2 * (1 - t2) * t2 * cy + t2 ** 2 * y2;
+                            c.setLineDash([]);
+                            c.beginPath();
+                            c.arc(mx, my, 26, 0, Math.PI * 2);
+                            c.fillStyle = '#ffffff';
+                            c.fill();
+                            drawIcon(c, 'plane', mx - 17, my - 17, 34, color);
+                            c.setLineDash([12, 12]);
+                        }
+                    });
+                    c.restore();
+                }
                 if (p >= 1 && first && last) {
                     [[first, '出発'], [last, '到着']].forEach(([pt, label]) => {
                         const [px, py] = project(pt[0], pt[1]);

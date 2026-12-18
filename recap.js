@@ -34,10 +34,10 @@
     const LINE_COLOR = '#1f6fd1';
     // 都道府県は「行ったことがある (グレー)」か「まだ (白)」の 2 色だけ
     const PREF_STYLES = {
-        visited: { label: '行ったことがある', fill: '#e3e3df' },
+        visited: { label: '行ったことがある', fill: '#dde9f8' },
         none: { label: 'まだ', fill: '#ffffff' },
     };
-    const PREF_BORDER = '#d2d2ce';
+    const PREF_BORDER = '#bcd2ee';
     const visitedOf = (data) => (name) => (data.prefectures[name] ? 'visited' : 'none');
     const FONT_JP = "'Zen Kaku Gothic New', 'Hiragino Sans', 'Noto Sans JP', sans-serif";
     const FONT_NUM = "'Outfit', 'Zen Kaku Gothic New', 'Hiragino Sans', sans-serif";
@@ -401,7 +401,7 @@
 
         // 陸の厚み: 少し下にずらした影を先に描く
         const top = regions.map(region => ({ name: region.name, paths: region.lite.map(ring => ringPath(ring, 0)) }));
-        c.fillStyle = '#d6d6d2';
+        c.fillStyle = '#c6d8f0';
         regions.forEach(region => region.lite.forEach(ring => c.fill(ringPath(ring, -0.22))));
         // 県の塗り
         top.forEach(({ name, paths }) => {

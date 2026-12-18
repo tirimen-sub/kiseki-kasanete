@@ -129,6 +129,11 @@
         trophy: { stroke: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3.5 4M16 6h3a3 3 0 0 1-3.5 4M12 13v4M8.5 20.5h7M10 17h4v3.5h-4z' },
         ruler: { stroke: 'M3 15.5L15.5 3L21 8.5L8.5 21zM7 11.5l2 2M10 8.5l2 2M13 5.5l2 2M5.5 14l1 1M8.5 11l1 1M11.5 8l1 1' },
         rotate: { stroke: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v4.5h-4.5' },
+        // 操作の案内用 (指の位置を丸、動きを矢印で表す)
+        gestureDrag: { stroke: 'M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM12 2.5v4.5M12 17v4.5M2.5 12H7M17 12h4.5M10 4.5l2-2l2 2M10 19.5l2 2l2-2M4.5 10l-2 2l2 2M19.5 10l2 2l-2 2' },
+        gesturePinch: { stroke: 'M8.5 13.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM15.5 6.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM6.5 17.5L3 21M3 17v4h4M17.5 6.5L21 3M17 3h4v4' },
+        gestureTwist: { stroke: 'M6.5 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM17.5 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM5 7.5A8.5 8.5 0 0 1 17.5 5.5M17.5 5.5l.3-3M17.5 5.5l-3 .4M19 16.5A8.5 8.5 0 0 1 6.5 18.5M6.5 18.5l-.3 3M6.5 18.5l3-.4' },
+        mouse: { stroke: 'M12 3a6 6 0 0 0-6 6v6a6 6 0 0 0 12 0V9a6 6 0 0 0-6-6zM6 10.5h12M12 3v7.5' },
         car: { stroke: 'M4.5 16.5v-5l2-5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5l2 5v5zM4.5 11.5h15M7 16.5v2.5M17 16.5v2.5M8 14h.01M16 14h.01' },
     };
     const iconPaths = {};
@@ -149,6 +154,54 @@
             c.lineJoin = 'round';
             c.stroke(iconPaths[name]);
         }
+        c.restore();
+    }
+
+    // マウスのアイコン。part ('left' | 'right' | 'wheel') を塗る
+    function drawMouseIcon(c, x, y, size, part, color) {
+        c.save();
+        c.translate(x, y);
+        c.scale(size / 24, size / 24);
+        c.fillStyle = color;
+        if (part === 'wheel') {
+            roundRect(c, 10.6, 5.2, 2.8, 4.2, 1.4);
+            c.fill();
+        } else {
+            c.beginPath();
+            if (part === 'left') { c.moveTo(12, 3); c.arc(12, 9, 6, -Math.PI / 2, Math.PI, true); c.lineTo(6, 10.5); c.lineTo(12, 10.5); }
+            else { c.moveTo(12, 3); c.arc(12, 9, 6, -Math.PI / 2, 0); c.lineTo(18, 10.5); c.lineTo(12, 10.5); }
+            c.closePath();
+            c.fill();
+        }
+        c.restore();
+        drawIcon(c, 'mouse', x, y, size, color);
+    }
+
+    // 地図の操作の案内。アイコンと短い言葉の札を右上に並べる
+    function drawGestureHints(c, rect) {
+        const fine = window.matchMedia('(pointer: fine)').matches;
+        const items = fine
+            ? [{ mouse: 'left', label: '移動' }, { mouse: 'right', label: '回転' }, { mouse: 'wheel', label: '拡大' }]
+            : [{ icon: 'gestureDrag', label: '移動' }, { icon: 'gesturePinch', label: '拡大' }, { icon: 'gestureTwist', label: '回転' }];
+        c.save();
+        c.font = font(700, 24);
+        const iconSize = 34, chipH = 52, gap = 10;
+        const widths = items.map(item => 14 + iconSize + 8 + c.measureText(item.label).width + 16);
+        let x = rect.x + rect.w - PAD - widths.reduce((a, b) => a + b, 0) - gap * (items.length - 1);
+        const y = rect.y + PAD - 6;
+        items.forEach((item, i) => {
+            roundRect(c, x, y, widths[i], chipH, chipH / 2);
+            c.fillStyle = 'rgba(255, 255, 255, 0.92)';
+            c.fill();
+            const ix = x + 14, iy = y + (chipH - iconSize) / 2;
+            if (item.mouse) drawMouseIcon(c, ix, iy, iconSize, item.mouse, COLORS.text);
+            else drawIcon(c, item.icon, ix, iy, iconSize, COLORS.text);
+            c.fillStyle = COLORS.text;
+            c.textAlign = 'left';
+            c.textBaseline = 'middle';
+            c.fillText(item.label, ix + iconSize + 8, y + chipH / 2 + 1);
+            x += widths[i] + gap;
+        });
         c.restore();
     }
 
@@ -390,6 +443,16 @@
             const before = view.zoom;
             view.zoom = clamp(view.zoom * factor, TILT_ZOOM_MIN, TILT_ZOOM_MAX);
             return view.zoom / before;
+        };
+        // 画面上で angle (ラジアン、時計回りが正) だけ回す。(sx, sy) の下の場所はなるべく動かさない
+        view.rotateAt = (angle, sx, sy) => {
+            view.rotateBy(-angle / DEG, 0);
+            const cx = rect.x + rect.w / 2;
+            const cyScreen = rect.y + rect.h * (0.39 + 0.05 * (view.pitch / 60));
+            const ox = sx - cx, oy = sy - cyScreen;
+            const rx = ox * Math.cos(angle) - oy * Math.sin(angle);
+            const ry = ox * Math.sin(angle) + oy * Math.cos(angle);
+            view.panBy(ox - rx, oy - ry);
         };
         // (sx, sy) (canvas の px) の下にある場所を動かさずに拡大・縮小する (本家のホイールと同じ)
         view.zoomAt = (factor, sx, sy) => {
@@ -647,19 +710,7 @@
                 ], mapRect.y + mapRect.h - 32, { left: mapRect.x + PAD, size: 24, gap: 20 });
 
                 // 操作の案内 (保存する画像には入れない)
-                if (!forExport && !view.interacted) {
-                    c.save();
-                    c.font = font(700, 22);
-                    const text = (window.matchMedia('(pointer: fine)').matches ? 'ドラッグで移動、右ドラッグで回転' : 'ドラッグで移動、ピンチで拡大');
-                    const tw = c.measureText(text).width + 34;
-                    const hx = mapRect.x + mapRect.w - PAD - tw, hy = mapRect.y + PAD - 10;
-                    drawIcon(c, 'rotate', hx, hy + 12, 24, COLORS.sub);
-                                        c.fillStyle = COLORS.sub;
-                    c.textAlign = 'left';
-                    c.textBaseline = 'middle';
-                    c.fillText(text, hx + 34, hy + 24);
-                    c.restore();
-                }
+                if (!forExport && !view.interacted) drawGestureHints(c, mapRect);
 
                 // 総移動距離 (空路・海路も含む)
                 const bx = M, by = totalY, bw = W - M * 2 - STAT_W - GAP, bh = TOTAL_H;
@@ -1155,7 +1206,11 @@
 
     function pinchState() {
         const [a, b] = [...pointers.values()];
-        return { dist: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+        return {
+            dist: Math.hypot(a.x - b.x, a.y - b.y),
+            angle: Math.atan2(b.y - a.y, b.x - a.x),
+            mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2,
+        };
     }
 
     // 操作は本家 (地図サイト) と同じ:
@@ -1220,6 +1275,11 @@
             const next = pinchState();
             const [px, py] = canvasPoint(next.mx, next.my);
             if (lastPinch.dist > 0) view.zoomAt(next.dist / lastPinch.dist, px, py);
+            // 2 本指をひねると回転 (指の真ん中を中心に回す)
+            let dAngle = next.angle - lastPinch.angle;
+            if (dAngle > Math.PI) dAngle -= Math.PI * 2;
+            if (dAngle < -Math.PI) dAngle += Math.PI * 2;
+            if (Math.abs(dAngle) > 0.002) view.rotateAt(dAngle, px, py);
             view.panBy((next.mx - lastPinch.mx) * k, (next.my - lastPinch.my) * k);
             lastPinch = next;
         }

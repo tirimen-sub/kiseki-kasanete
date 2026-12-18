@@ -840,14 +840,12 @@
                         c.stroke();
                         if (flightP >= 1) {
                             const t2 = 0.5;
-                            const mx = (1 - t2) ** 2 * x1 + 2 * (1 - t2) * t2 * cx + t2 ** 2 * x2;
-                            const my = (1 - t2) ** 2 * y1 + 2 * (1 - t2) * t2 * cy + t2 ** 2 * y2;
+                            const ax = (1 - t2) ** 2 * x1 + 2 * (1 - t2) * t2 * cx + t2 ** 2 * x2;
+                            const ay = (1 - t2) ** 2 * y1 + 2 * (1 - t2) * t2 * cy + t2 ** 2 * y2;
+                            // 弧のふくらむ側へ線から離して置く
+                            const [mx, my] = offsetFromLine(ax, ay, ax - (x1 + x2) / 2, ay - (y1 + y2) / 2, x2 - x1, y2 - y1);
                             c.setLineDash([]);
-                            c.beginPath();
-                            c.arc(mx, my, 26, 0, Math.PI * 2);
-                            c.fillStyle = '#ffffff';
-                            c.fill();
-                            drawIcon(c, 'plane', mx - 17, my - 17, 34, color);
+                            drawRouteBadge(c, 'plane', mx, my, color);
                             c.setLineDash([12, 12]);
                         }
                     });
@@ -872,13 +870,15 @@
                         }
                         const [ax, ay] = g.pts[k - 1], [bx, by] = g.pts[Math.min(k, g.pts.length - 1)];
                         const seg = Math.hypot(bx - ax, by - ay) || 1;
-                        const mx = ax + (bx - ax) * Math.min(1, half / seg);
-                        const my = ay + (by - ay) * Math.min(1, half / seg);
-                        c.beginPath();
-                        c.arc(mx, my, 26, 0, Math.PI * 2);
-                        c.fillStyle = '#ffffff';
-                        c.fill();
-                        drawIcon(c, 'car', mx - 17, my - 17, 34, color);
+                        const px = ax + (bx - ax) * Math.min(1, half / seg);
+                        const py = ay + (by - ay) * Math.min(1, half / seg);
+                        // 線の向きに直角な 2 方向のうち、ほかの線や出発・到着の印から遠い側へ離して置く
+                        const others = [...ground.flatMap(o => o.pts), ...[first, last].filter(Boolean).map(pt => project(pt[0], pt[1]))];
+                        const clearance = ([qx, qy]) => Math.min(...others.map(([ox, oy]) => Math.hypot(ox - qx, oy - qy)));
+                        const sideA = offsetFromLine(px, py, by - ay, -(bx - ax), bx - ax, by - ay);
+                        const sideB = offsetFromLine(px, py, -(by - ay), bx - ax, bx - ax, by - ay);
+                        const [mx, my] = clearance(sideA) >= clearance(sideB) ? sideA : sideB;
+                        drawRouteBadge(c, 'car', mx, my, color);
                     });
                 }
                 if (p >= 1 && first && last) {
@@ -958,6 +958,31 @@
         c.arc(x, cy, r * 0.38, 0, Math.PI * 2);
         c.fillStyle = '#ffffff';
         c.fill();
+    }
+
+    // 線の上の点 (x, y) から、向き (nx, ny) へアイコンをずらした位置。
+    // 向きが決まらないときは線の向き (tx, ty) に直角な方向
+    const BADGE_R = 24, BADGE_GAP = 16;
+    function offsetFromLine(x, y, nx, ny, tx, ty) {
+        let len = Math.hypot(nx, ny);
+        if (len < 1) { nx = ty; ny = -tx; len = Math.hypot(nx, ny) || 1; }
+        nx /= len; ny /= len;
+        const d = BADGE_R + BADGE_GAP;
+        return [x + nx * d, y + ny * d];
+    }
+
+    // 移動手段のアイコン (白い丸に色のアイコン、細い縁取り)
+    function drawRouteBadge(c, icon, x, y, color) {
+        c.save();
+        c.beginPath();
+        c.arc(x, y, BADGE_R, 0, Math.PI * 2);
+        c.fillStyle = '#ffffff';
+        c.fill();
+        c.lineWidth = 2;
+        c.strokeStyle = color;
+        c.stroke();
+        c.restore();
+        drawIcon(c, icon, x - 16, y - 16, 32, color);
     }
 
     function makePage3(data) {

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#f3f3f1">
+    <meta name="theme-color" content="#ffffff">
     <title>キセキ・カサネテ RECAP</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20,6 +20,12 @@
                 <div class="story-header">
                     <span class="story-brand">キセキ・カサネテ <b>RECAP</b></span>
                     <div class="story-header-actions">
+                        <button id="save-button" class="icon-button" type="button" aria-label="この画像を保存">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+                        </button>
+                        <button id="share-button" class="icon-button" type="button" aria-label="共有">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M6 12v6.5A1.5 1.5 0 007.5 20h9a1.5 1.5 0 001.5-1.5V12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+                        </button>
                         <button id="pause-button" class="icon-button" type="button" aria-label="一時停止">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-pause" d="M7 5h3v14H7zM14 5h3v14h-3z"/><path class="icon-play" d="M8 5v14l11-7z"/></svg>
                         </button>
@@ -32,7 +38,7 @@
 
             <button id="tap-prev" class="tap-zone tap-prev" type="button" aria-label="前のページ"></button>
             <button id="tap-next" class="tap-zone tap-next" type="button" aria-label="次のページ"></button>
-            <div id="map-touch" class="map-touch" role="application" aria-label="地図。ドラッグで回転、ピンチで拡大、ダブルクリックで元の向きに戻す" hidden></div>
+            <div id="map-touch" class="map-touch" role="application" aria-label="地図。ドラッグで移動、右ドラッグで回転、ピンチやホイールで拡大、ダブルクリックで元に戻す" hidden></div>
 
             <div id="story-loading" class="story-loading">
                 <div class="story-loading-dot"></div>
@@ -40,15 +46,6 @@
             </div>
         </div>
 
-        <div class="story-actions">
-            <button id="save-button" class="round-button" type="button" aria-label="この画像を保存">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
-            </button>
-            <button id="share-button" class="pill-button" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l6 6-6 6M20 11h-8a7 7 0 00-7 7v1" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
-                共有
-            </button>
-        </div>
         <p id="toast" class="toast" role="status" aria-live="polite"></p>
     </main>
 

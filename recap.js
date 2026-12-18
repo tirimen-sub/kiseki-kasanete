@@ -14,7 +14,9 @@
     'use strict';
 
     const W = 1080;
-    const H = 1920;
+    // 高さは画面の縦横比に合わせて変える (スマホでは全画面)。保存する画像はいつも 1080x1920
+    const EXPORT_H = 1920;
+    let H = EXPORT_H;
     const PAGE_MS = 10000;  // 1 ページの表示時間
     const INTRO_MS = 2600;  // 線が伸びる・数字が増えるアニメーションの長さ
     const MIN_SPAN_KM = 300; // 平面の地図を寄せるときの最小の表示幅
@@ -46,10 +48,21 @@
     const PAD = 24;
     const M = PAD; // 画面の左右の余白
     const GAP_ = PAD; // 箱どうしの間
-    const TOP = 318; // 見出しの下、最初の箱の上端
-    const BOTTOM = H - M; // 最後の箱の下端 (下も左右と同じ余白)
+    // 画面上部のバー (ノッチ込み) と下のホームバーの分。保存する画像では 0
+    let SAFE_T = 0;
+    let SAFE_B = 0;
+    let TOP = 318; // 見出しの下、最初の箱の上端
+    let BOTTOM = H - M; // 最後の箱の下端 (下も左右と同じ余白)
+    function setLayout(height, safeTop, safeBottom) {
+        H = height;
+        SAFE_T = safeTop;
+        SAFE_B = safeBottom;
+        TOP = 318 + SAFE_T;
+        BOTTOM = H - M - SAFE_B;
+    }
 
     const canvas = document.getElementById('story-canvas');
+    const storyEl = document.getElementById('story');
     const ctx = canvas.getContext('2d');
     const progressEl = document.getElementById('story-progress');
     const loadingEl = document.getElementById('story-loading');
@@ -373,7 +386,16 @@
             view.pitch = clamp(view.pitch + dPitch, 0, TILT_PITCH_MAX);
         };
         view.zoomBy = (factor) => {
+            const before = view.zoom;
             view.zoom = clamp(view.zoom * factor, TILT_ZOOM_MIN, TILT_ZOOM_MAX);
+            return view.zoom / before;
+        };
+        // (sx, sy) (canvas の px) の下にある場所を動かさずに拡大・縮小する (本家のホイールと同じ)
+        view.zoomAt = (factor, sx, sy) => {
+            const f = view.zoomBy(factor);
+            const cx = rect.x + rect.w / 2;
+            const cyScreen = rect.y + rect.h * (0.39 + 0.05 * (view.pitch / 60));
+            view.panBy((sx - cx) * (1 - f), (sy - cyScreen) * (1 - f));
         };
         return view;
     }
@@ -501,12 +523,12 @@
     function drawHeader(c, note, icon, title) {
         c.textAlign = 'left';
         c.textBaseline = 'alphabetic';
-        drawIcon(c, icon, M, 196, 56, COLORS.text);
+        drawIcon(c, icon, M, 196 + SAFE_T, 56, COLORS.text);
         c.fillStyle = COLORS.text;
-        fitText(c, title, M + 74, 246, W - M * 2 - 74, 900, 60);
+        fitText(c, title, M + 74, 246 + SAFE_T, W - M * 2 - 74, 900, 60);
         c.fillStyle = COLORS.sub;
         c.font = font(700, 26);
-        c.fillText(note, M, 290);
+        c.fillText(note, M, 290 + SAFE_T);
     }
 
     // 保存する画像には上部のバーが入らないので、その位置にサイト名を入れる
@@ -627,7 +649,7 @@
                 if (!forExport && !view.interacted) {
                     c.save();
                     c.font = font(700, 22);
-                    const text = 'ドラッグで回転、ピンチで拡大';
+                    const text = (window.matchMedia('(pointer: fine)').matches ? 'ドラッグで移動、右ドラッグで回転' : 'ドラッグで移動、ピンチで拡大');
                     const tw = c.measureText(text).width + 34;
                     const hx = mapRect.x + mapRect.w - PAD - tw, hy = mapRect.y + PAD - 10;
                     drawIcon(c, 'rotate', hx, hy + 12, 24, COLORS.sub);
@@ -716,9 +738,11 @@
         const last = routePoints[routePoints.length - 1];
 
         return {
+            animMs: 0,
             label: `${y}年でいちばん動いた日は ${m}月${d}日。${fmt(day.km)} km、${routeLabel}${dayFlights.length ? '（飛行機を含む）' : ''}`,
             draw(c, t, { forExport = false } = {}) {
-                const p = reducedMotion ? 1 : t / INTRO_MS;
+                // 2 枚目は動かさない (地図が細かく、毎フレーム描くと重いため)
+                const p = 1;
                 drawBackground(c);
                 drawHeader(c, `${y}年・1日の移動距離`, 'route', `${y}年でいちばん動いた日`);
 
@@ -810,7 +834,6 @@
                 others.forEach((r, i) => {
                     const rowY = ly + 116 + i * ROW_H;
                     const rd = parseYmd(r.date);
-                    c.globalAlpha = reducedMotion ? 1 : clamp((t - INTRO_MS * 0.5 - i * 150) / 400, 0, 1);
                     if (i > 0) {
                         c.fillStyle = COLORS.line;
                         c.fillRect(M + PAD, rowY - 44, W - M * 2 - PAD * 2, 2);
@@ -1040,8 +1063,11 @@
             goTo(pageIndex + 1);
             return;
         }
-        // 止まっている間は、地図を動かしたときだけ描き直す
-        if (pausedAt === null || dirty) render();
+        // 描き直すのはアニメーションの間と、地図を動かしたときだけ。進行バーは HTML なので毎フレーム更新する
+        const elapsed = elapsedNow();
+        const animMs = pages[pageIndex].animMs ?? INTRO_MS;
+        if (dirty || (pausedAt === null && elapsed < animMs + 200)) render();
+        else updateProgressBars(elapsed);
     }
 
     // ---------- 操作 ----------
@@ -1103,9 +1129,39 @@
         return { dist: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
     }
 
+    // 操作は本家 (地図サイト) と同じ:
+    //   マウス: 左ドラッグで移動、右ドラッグで回転、中ドラッグで拡大縮小、ホイールでカーソル位置へ拡大縮小
+    //   タッチ: 1 本指で移動、2 本指でピンチ (拡大縮小と移動)
+    // 指を離したあとも少し滑る (本家の慣性と同じ感じ)
+    const canvasPoint = (clientX, clientY) => {
+        const box = canvas.getBoundingClientRect();
+        return [(clientX - box.left) * cssToCanvas(), (clientY - box.top) * cssToCanvas()];
+    };
+    let inertia = null; // { kind: 'pan' | 'rotate', vx, vy }
+    let inertiaFrame = 0;
+    function stopInertia() {
+        inertia = null;
+        cancelAnimationFrame(inertiaFrame);
+    }
+    function runInertia() {
+        const view = currentView();
+        if (!view || !inertia) return;
+        if (inertia.kind === 'pan') view.panBy(inertia.vx, inertia.vy);
+        else view.rotateBy(inertia.vx, inertia.vy);
+        inertia.vx *= 0.9;
+        inertia.vy *= 0.9;
+        dirty = true;
+        if (Math.hypot(inertia.vx, inertia.vy) > 0.05) inertiaFrame = requestAnimationFrame(runInertia);
+        else inertia = null;
+    }
+
     mapTouch.addEventListener('pointerdown', (event) => {
+        stopInertia();
         mapTouch.setPointerCapture(event.pointerId);
-        pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, pan: event.button === 2 || event.shiftKey });
+        const mode = event.pointerType === 'mouse'
+            ? (event.button === 2 ? 'rotate' : event.button === 1 ? 'zoom' : 'pan')
+            : 'pan';
+        pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, mode, vx: 0, vy: 0 });
         if (pointers.size === 2) lastPinch = pinchState();
         startMapInteraction();
     });
@@ -1118,14 +1174,23 @@
         if (pointers.size === 1) {
             const dx = (event.clientX - prev.x) * k;
             const dy = (event.clientY - prev.y) * k;
-            if (prev.pan) view.panBy(dx, dy);
-            else view.rotateBy(-dx * 0.25, -dy * 0.2);
+            if (prev.mode === 'pan') {
+                view.panBy(dx, dy);
+                prev.vx = dx; prev.vy = dy;
+            } else if (prev.mode === 'rotate') {
+                const ry = -dx * 0.25, rp = -dy * 0.2;
+                view.rotateBy(ry, rp);
+                prev.vx = ry; prev.vy = rp;
+            } else {
+                view.zoomBy(Math.pow(0.95, dy / 10));
+            }
         }
         prev.x = event.clientX;
         prev.y = event.clientY;
         if (pointers.size === 2 && lastPinch) {
             const next = pinchState();
-            if (lastPinch.dist > 0) view.zoomBy(next.dist / lastPinch.dist);
+            const [px, py] = canvasPoint(next.mx, next.my);
+            if (lastPinch.dist > 0) view.zoomAt(next.dist / lastPinch.dist, px, py);
             view.panBy((next.mx - lastPinch.mx) * k, (next.my - lastPinch.my) * k);
             lastPinch = next;
         }
@@ -1133,8 +1198,14 @@
     });
 
     const endPointer = (event) => {
+        const prev = pointers.get(event.pointerId);
         pointers.delete(event.pointerId);
         lastPinch = pointers.size === 2 ? pinchState() : null;
+        if (prev && pointers.size === 0 && (prev.mode === 'pan' || prev.mode === 'rotate')
+            && event.type === 'pointerup' && Math.hypot(prev.vx, prev.vy) > 1) {
+            inertia = { kind: prev.mode, vx: prev.vx, vy: prev.vy };
+            inertiaFrame = requestAnimationFrame(runInertia);
+        }
     };
     mapTouch.addEventListener('pointerup', endPointer);
     mapTouch.addEventListener('pointercancel', endPointer);
@@ -1144,8 +1215,10 @@
         const view = currentView();
         if (!view) return;
         event.preventDefault();
+        stopInertia();
         startMapInteraction();
-        view.zoomBy(Math.exp(-event.deltaY * 0.0015));
+        const [px, py] = canvasPoint(event.clientX, event.clientY);
+        view.zoomAt(Math.pow(0.95, -event.deltaY / 40), px, py);
         dirty = true;
     }, { passive: false });
 
@@ -1189,11 +1262,20 @@
     }
 
     // アニメーションが終わった状態のページを画像にする (地図は今の角度のまま)
+    // 保存する画像は画面の大きさによらず 1080x1920。その大きさでページを作り直して描く
     function renderPageImage(index) {
         const off = document.createElement('canvas');
-        off.width = W;
-        off.height = H;
-        pages[index].draw(off.getContext('2d'), PAGE_MS, { forExport: true });
+        const saved = [H, SAFE_T, SAFE_B];
+        setLayout(EXPORT_H, 0, 0);
+        try {
+            off.width = W;
+            off.height = H;
+            const page = pages[index].factory(recapData);
+            if (page.view && pages[index].view) copyViewState(pages[index].view, page.view);
+            page.draw(off.getContext('2d'), PAGE_MS, { forExport: true });
+        } finally {
+            setLayout(...saved);
+        }
         return new Promise(resolve => off.toBlob(resolve, 'image/png'));
     }
 
@@ -1251,6 +1333,64 @@
         await Promise.race([Promise.allSettled(loads), new Promise(resolve => setTimeout(resolve, 3000))]);
     }
 
+    // ---------- 画面の大きさ ----------
+    let recapData = null;
+    let resizeTimer = 0;
+    const FACTORIES = [makePage1, makePage2, makePage3];
+
+    function copyViewState(from, to) {
+        ['yaw', 'pitch', 'zoom', 'lon', 'lat', 'interacted'].forEach(key => { to[key] = from[key]; });
+    }
+
+    // ページを今の大きさで作り直す (地図の向きは引き継ぐ)
+    function buildPages() {
+        const old = pages;
+        pages = FACTORIES.map(factory => {
+            const page = factory(recapData);
+            if (page) page.factory = factory;
+            return page;
+        }).filter(Boolean);
+        pages.forEach((page, i) => {
+            if (page.view && old[i] && old[i].view) copyViewState(old[i].view, page.view);
+        });
+        if (pageIndex >= pages.length) pageIndex = 0;
+    }
+
+    function cssEnv(name) {
+        const probe = document.createElement('div');
+        probe.style.cssText = `position:fixed;visibility:hidden;height:env(${name}, 0px)`;
+        document.body.appendChild(probe);
+        const value = probe.getBoundingClientRect().height;
+        probe.remove();
+        return value;
+    }
+
+    // 縦長の画面 (スマホ) では画面いっぱいに描く。横長の画面では 9:16 の枠を画面の高さに合わせる
+    // 大きさが変わったら true
+    function applyScreenLayout() {
+        const vw = window.innerWidth, vh = window.innerHeight;
+        const full = vw / vh <= 0.75;
+        let height = EXPORT_H, cssW, cssH, safeT = 0, safeB = 0;
+        if (full) {
+            height = clamp(Math.round(W * vh / vw), EXPORT_H, 2400);
+            cssW = Math.min(vw, vh * W / height);
+            cssH = cssW * height / W;
+            const k = W / cssW;
+            safeT = Math.round(cssEnv('safe-area-inset-top') * k);
+            safeB = Math.round(cssEnv('safe-area-inset-bottom') * k);
+        } else {
+            cssH = vh - 20;
+            cssW = cssH * W / height;
+        }
+        storyEl.classList.toggle('full', full);
+        storyEl.style.width = `${cssW}px`;
+        storyEl.style.height = `${cssH}px`;
+        const changed = height !== H || safeT !== SAFE_T || safeB !== SAFE_B || canvas.height !== height;
+        setLayout(height, safeT, safeB);
+        if (canvas.height !== height) canvas.height = height;
+        return changed;
+    }
+
     async function boot() {
         try {
             const [recap, japan] = await Promise.all([
@@ -1259,8 +1399,20 @@
                 waitForFonts(),
             ]);
             prepareRegions(japan);
-            pages = [makePage1(recap), makePage2(recap), makePage3(recap)].filter(Boolean);
+            recapData = recap;
+            applyScreenLayout();
+            buildPages();
             buildProgressBars();
+            window.addEventListener('resize', () => {
+                clearTimeout(resizeTimer);
+                resizeTimer = setTimeout(() => {
+                    if (applyScreenLayout()) {
+                        buildPages();
+                        placeMapTouch();
+                        dirty = true;
+                    }
+                }, 150);
+            });
             const start = Number(new URLSearchParams(window.location.search).get('page')) - 1;
             goTo(Number.isInteger(start) && start > 0 ? Math.min(start, pages.length - 1) : 0);
             loadingEl.classList.add('hidden');

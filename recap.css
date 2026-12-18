@@ -9,7 +9,7 @@ html,
 body {
     margin: 0;
     height: 100%;
-    background: #f3f3f1;
+    background: #ebebe8;
     color: #1a1a1a;
     font-family: 'Zen Kaku Gothic New', 'Hiragino Sans', 'Noto Sans JP', system-ui, sans-serif;
     -webkit-tap-highlight-color: transparent;
@@ -18,19 +18,15 @@ body {
 
 .recap-stage {
     height: 100dvh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 14px;
-    padding: max(10px, env(safe-area-inset-top)) 10px max(12px, env(safe-area-inset-bottom));
+    display: grid;
+    place-items: center;
+    overflow: hidden;
 }
 
-/* 9:16 の枠を、下のボタンの分を残して画面いっぱいに収める */
+/* 大きさは recap.js が画面に合わせて決める (縦長の画面では全画面) */
 .story {
-    --action-height: 64px;
     position: relative;
-    height: min(calc(100dvh - var(--action-height) - 46px), calc((100vw - 20px) * 16 / 9));
+    width: min(100vw, calc((100dvh - 20px) * 9 / 16));
     aspect-ratio: 9 / 16;
     border-radius: 10px;
     overflow: hidden;
@@ -46,10 +42,18 @@ body {
     height: 100%;
 }
 
+.story.full {
+    border-radius: 0;
+}
+
 .story-top {
     position: absolute;
     inset: 0 0 auto 0;
     padding: 10px 12px 0;
+}
+
+.story.full .story-top {
+    padding-top: calc(10px + env(safe-area-inset-top));
     z-index: 3;
     pointer-events: none;
 }
@@ -96,13 +100,13 @@ body {
 
 .story-header-actions {
     display: flex;
-    gap: 4px;
+    gap: 0;
     pointer-events: auto;
 }
 
 .icon-button {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     display: grid;
     place-items: center;
     border: none;
@@ -115,12 +119,14 @@ body {
 .icon-button svg {
     width: 22px;
     height: 22px;
+    fill: none;
+}
+
+#pause-button svg {
     fill: currentColor;
 }
 
 .icon-button:focus-visible,
-.round-button:focus-visible,
-.pill-button:focus-visible,
 .tap-zone:focus-visible {
     outline: 2px solid #16161d;
     outline-offset: -2px;
@@ -209,56 +215,10 @@ body {
     to { transform: scale(1.2); opacity: 1; }
 }
 
-.story-actions {
-    display: flex;
-    gap: 12px;
-    width: min(100%, calc((100dvh - 110px) * 9 / 16));
-    height: var(--action-height, 56px);
-    max-height: 56px;
-}
-
-.round-button,
-.pill-button {
-    height: 56px;
-    border: none;
-    background: #ffffff;
-    color: #1a1a1a;
-    font: inherit;
-    font-size: 17px;
-    font-weight: 700;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-}
-
-.round-button {
-    width: 56px;
-    flex: 0 0 56px;
-    border-radius: 50%;
-}
-
-.pill-button {
-    flex: 1;
-    border-radius: 999px;
-}
-
-.round-button svg,
-.pill-button svg {
-    width: 24px;
-    height: 24px;
-}
-
-.round-button:active,
-.pill-button:active {
-    background: #e8e8e5;
-}
-
 .toast {
     position: fixed;
     left: 50%;
-    bottom: calc(96px + env(safe-area-inset-bottom));
+    bottom: calc(32px + env(safe-area-inset-bottom));
     transform: translate(-50%, 10px);
     margin: 0;
     padding: 10px 16px;

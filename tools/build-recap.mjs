@@ -34,6 +34,8 @@ const ERAS = [
     { code: 'u2', label: '大学2年', color: '#7fd36a', start: TIME_UNIV_2, end: TIME_UNIV_3 },
     { code: 'u3', label: '大学3年', color: '#b36bff', start: TIME_UNIV_3, end: Infinity },
 ];
+// Recap で集計する期間の始まり (大学入学後)
+const RECAP_START = Date.parse('2024-04-01T00:00:00+09:00');
 const eraOf = (t) => (t < TIME_UNIV_2 ? 'u1' : t < TIME_UNIV_3 ? 'u2' : 'u3');
 
 const BEST_DAY_YEAR = 2026;
@@ -216,7 +218,7 @@ function main() {
     const japanNames = features.filter(f => !(f.properties && f.properties.overseas)).map(f => regionLabel(f.properties));
 
     // 大学入学以降だけを使う
-    const startIndex = allPoints.findIndex(p => p.time >= TIME_UNIV_1);
+    const startIndex = allPoints.findIndex(p => p.time >= RECAP_START);
     const points = allPoints.slice(startIndex);
     const n = points.length;
     const periodStart = points[0].time;
@@ -261,14 +263,19 @@ function main() {
 
     // ---------- 都道府県の状態 ----------
     // stay: 泊まった / visit: 30 分以上とどまった / pass: 通っただけ
+    // 飛行機で上空を通っただけの県は数えない (飛行区間と、高度 300m を超える点は除く)
     const stationaryMs = new Map();
     const passed = new Set();
+    const visitDays = new Map(); // 県 → その県の記録がある日 (日本時間) の集合
     for (let i = 0; i < n; i++) {
         if (inFlight[i]) continue;
         const p = points[i];
+        if (p.alt > 300) continue;
         const region = findRegion(p.lon, p.lat);
         if (!region) continue;
         passed.add(region.name);
+        if (!visitDays.has(region.name)) visitDays.set(region.name, new Set());
+        visitDays.get(region.name).add(jstDate(p.time));
         if (i + 1 < n) {
             const q = points[i + 1];
             if (haversineDistance(p.lat, p.lon, q.lat, q.lon) < 0.3) {
@@ -296,6 +303,10 @@ function main() {
         else if ((stationaryMs.get(name) || 0) >= 30 * 60e3) prefectures[name] = 'visit';
         else if (passed.has(name)) prefectures[name] = 'pass';
     }
+    // 行った日数のランキング (海外も含む)
+    const visits = [...visitDays.entries()]
+        .map(([name, days]) => ({ name, days: days.size, overseas: !japanNames.includes(name) }))
+        .sort((a, b) => b.days - a.days);
     const overseas = [...passed].filter(name => !japanNames.includes(name)).map(name => ({
         name, nights: nightsByRegion.get(name) || 0,
     }));
@@ -447,6 +458,7 @@ function main() {
             overseas,
         },
         prefectures,
+        visits,
         track,
         flightArcs,
         bestDay,

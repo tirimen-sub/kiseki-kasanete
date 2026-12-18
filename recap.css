@@ -157,6 +157,23 @@ body {
     width: 67%;
 }
 
+/* 1 枚目の地図の上に重ねる操作用の板 (タップでページが進まないようにする) */
+.map-touch {
+    position: absolute;
+    z-index: 2;
+    border-radius: 3%;
+    touch-action: none;
+    cursor: grab;
+}
+
+.map-touch:active {
+    cursor: grabbing;
+}
+
+.map-touch[hidden] {
+    display: none;
+}
+
 .story-loading {
     position: absolute;
     inset: 0;

@@ -323,8 +323,11 @@ function main() {
                 // 記録が途切れたまま遠くへ移動した区間は直線で結ばない (150km 以上なら飛行機の弧にする)
                 if (p.time - q.time > 12 * 3600e3 || e !== era || jumpKm > 30) flushTrack();
                 if (jumpKm > 150) {
+                    // 300km/h より速ければ飛行機、遅ければ記録が途切れていただけ (地上を移動)
+                    const hours = Math.max((p.time - q.time) / 3600e3, 1 / 60);
                     flightArcs.push({
                         era: e,
+                        kind: jumpKm / hours > 300 ? 'flight' : 'gap',
                         from: [round(snap(q.lon, STAY_GRID), 2), round(snap(q.lat, STAY_GRID), 2)],
                         to: [round(snap(p.lon, STAY_GRID), 2), round(snap(p.lat, STAY_GRID), 2)],
                     });
@@ -338,6 +341,7 @@ function main() {
                 const a = points[i], b = points[arr];
                 flightArcs.push({
                     era: e,
+                    kind: 'flight',
                     from: [round(snap(a.lon, STAY_GRID), 2), round(snap(a.lat, STAY_GRID), 2)],
                     to: [round(snap(b.lon, STAY_GRID), 2), round(snap(b.lat, STAY_GRID), 2)],
                 });

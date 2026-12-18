@@ -1067,7 +1067,13 @@
         regions.filter(r => (stays.prefectures || []).includes(r.name))
             .forEach(r => r.lite.forEach(ring => ring.forEach(pt => extent.push(pt))));
         stays.cells.filter(cell => !cell.overseas).forEach(cell => extent.push([cell.lon, cell.lat]));
-        const project = makeProjection(extent.length ? boundsAround(extent, mapRect, 0.04) : JAPAN_BOUNDS, mapRect);
+        // 東京都の小笠原諸島などの離島まで入れると本土が片寄るので、本土の範囲に絞ってから中央に置く
+        const mainland = extent.filter(([lon, lat]) => lon >= JAPAN_BOUNDS.minLon && lon <= JAPAN_BOUNDS.maxLon
+            && lat >= 31 && lat <= JAPAN_BOUNDS.maxLat);
+        // 下の凡例の分をあけた範囲の中央に置く
+        const fitRect = { x: mapRect.x, y: mapRect.y, w: mapRect.w, h: mapRect.h - 56 };
+        const project = makeProjection(mainland.length ? boundsAround(mainland, fitRect, 0.06) : JAPAN_BOUNDS, fitRect);
+        project.rect = mapRect;
         const domestic = stays.cells.filter(cell => !cell.overseas).sort((a, b) => b.nights - a.nights);
         const maxNights = Math.max(...domestic.map(cell => cell.nights), 1);
         const tripPrefs = new Set(stays.prefectures || []);
